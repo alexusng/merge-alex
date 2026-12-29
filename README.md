@@ -7,13 +7,16 @@ A fruit merge game with your face on every fruit. Drop fruit, match two of the s
 ## How it plays
 
 - **11 fruits, 11 faces.** Fruit you haven't made yet show as "?" until you unlock them.
-- **Hold:** set a fruit aside for later, one swap per drop.
+- **Swap:** set the current fruit aside for later, or swap it with the one you set aside. One swap per drop.
 - **Shake (🫨):** the first comes at 500 points, then one every 1,000. Hold up to 3.
-- **Bomb (💣):** making a Peach earns one. It clears small fruit inside the circle shown while you aim.
-- **Rainbow (🌈):** making a Coconut earns one. It upgrades any fruit it touches.
-- **Undo (↩️):** take back your last drop, once per game.
+- **Up next:** shows the next two fruit.
+- **Fruit evolution (bottom bar):** shows which fruit you have discovered. Tap any of them to open the collection and see its face up close.
+- **Bomb:** making a Peach earns one. It clears small fruit inside the circle shown while you aim.
+- **Rainbow:** making a Coconut earns one. It upgrades any fruit it touches.
+- **Undo:** take back your last drop, once per game.
 - **Themes:** making a Coconut, a Pineapple, a Golden You, and three Golden Yous in total each unlock a new background and jar. Pick one in the menu.
-- **Menu (☰):** continue or start a new game, switch the music on or off, switch the art mode between **Real** (photos) and **Cartoon** (drawings), choose whether faces roll with the fruit or stay upright, and turn vibration or flashing effects down.
+- **Menu (☰):** continue or start a new game, pick a theme, and switch the art mode between **Real** (photos) and **Cartoon** (drawings).
+- **Settings (gear):** sound, music, vibration, full or gentle effects, and whether faces roll with the fruit or stay upright.
 - **Keyboard:** ← → (or A D) aim, Space drops, Esc pauses, Enter starts or continues.
 
 Your best score, unlocked fruit and current game are saved on the device.

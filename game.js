@@ -5,6 +5,7 @@
   const LEFT = 8, RIGHT = W - 8, FLOOR = H - 8;
   const DANGER_Y = 118;
   const JAR = { x: LEFT - 4, y: 30, w: RIGHT - LEFT + 8, h: FLOOR - 26 };
+  const JAR_CORNER = 28;
   const GRAVITY = 1400;
   const SUB = 1 / 240;
   const ITER = 6;                  // collision passes per substep; fewer lets piled fruit overlap
@@ -87,6 +88,7 @@
     { id: 'snow', name: 'Cozy Knit', tier: 10, glass: 'rgba(18, 24, 56, 0.76)', edge: '#ffffff' },
     { id: 'cosmic', name: 'Cosmic Groove', tier: 10, goldens: 3, glass: 'rgba(35, 16, 74, 0.84)', edge: '#ffc531' },
   ];
+  const NEXT_W = 80, NEXT_H = 44;  // the "Up next" picture, in CSS pixels
   const dropY = (tier) => JAR.y + 8 + KINDS[tier].r;
   const POINTS = TIERS.map((_, i) => ((i + 1) * (i + 2)) / 2);
   const BAG_COUNTS = [5, 4, 3, 2, 1];  // how many of each starting fruit are in a full bag
@@ -134,15 +136,24 @@
   const blink = (rate) => (calm ? 1 : Math.abs(Math.sin(now * rate)));
 
   // Fruit come from a shuffled bag that refills when empty, so no fruit stays away for long.
-  function randTier() {
-    if (!bag.length) {
-      bag = BAG_COUNTS.flatMap((n, tier) => Array(n).fill(tier));
-      for (let i = bag.length - 1; i > 0; i--) {
-        const j = Math.floor(Math.random() * (i + 1));
-        [bag[i], bag[j]] = [bag[j], bag[i]];
-      }
+  function fillBag() {
+    if (bag.length) return;
+    bag = BAG_COUNTS.flatMap((n, tier) => Array(n).fill(tier));
+    for (let i = bag.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [bag[i], bag[j]] = [bag[j], bag[i]];
     }
+  }
+
+  function randTier() {
+    fillBag();
     return bag.pop();
+  }
+
+  // The fruit after nextTier, without taking it out of the bag.
+  function peekTier() {
+    fillBag();
+    return bag[bag.length - 1];
   }
 
   function makeBall(tier, x, y) {
@@ -344,55 +355,139 @@
   // ---------- layout ----------
 
   function resize() {
-    viewScale = Math.min(stage.clientWidth / W, (stage.clientHeight - 18) / H);
+    // Room for the shelf at the sides and below; the canvas has a little empty space at the top.
+    viewScale = Math.min((stage.clientWidth - 28) / W, (stage.clientHeight - 16) / H);
     dpr = Math.min(window.devicePixelRatio || 1, 3);
     ppu = viewScale * dpr;
     canvas.style.width = W * viewScale + 'px';
     canvas.style.height = H * viewScale + 'px';
     canvas.width = Math.round(W * ppu);
     canvas.height = Math.round(H * ppu);
-    nextCanvas.width = nextCanvas.height = Math.round(30 * dpr);
+    nextCanvas.width = Math.round(NEXT_W * dpr);
+    nextCanvas.height = Math.round(NEXT_H * dpr);
     $('holdCanvas').width = $('holdCanvas').height = Math.round(30 * dpr);
     strip.width = Math.round(strip.clientWidth * dpr);
-    strip.height = Math.round(40 * dpr);
+    strip.height = Math.round(strip.clientHeight * dpr);
+    buildJar();
     buildSprites();
   }
 
   function drawNext() {
     const g = nextCanvas.getContext('2d');
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
-    g.clearRect(0, 0, 30, 30);
-    blit(g, nextTier, 15, 16, isSpecial(nextTier) ? 11 : 9 + nextTier * 1.2, 0);
+    g.clearRect(0, 0, NEXT_W, NEXT_H);
+    blit(g, nextTier, 24, 24, isSpecial(nextTier) ? 16 : 17 + nextTier * 0.4, 0);
+    const after = peekTier();
+    g.globalAlpha = 0.75;
+    blit(g, after, 62, 27, 12 + after * 0.4, 0);
+    g.globalAlpha = 1;
   }
 
   function drawStrip() {
     drawStripOn(strip);
     if (!$('startModal').classList.contains('hidden')) drawStripOn($('startStrip'));
+    const found = maxSeen + 1, text = `${found} / ${TIERS.length} discovered`;
+    $('evoCount').textContent = text;
+    $('evoBar').style.transform = `scaleX(${found / TIERS.length})`;
+    $('evo').setAttribute('aria-label', `Fruit collection, ${text}`);
   }
 
+  // Every fruit at the same size, joined in order, with a ring round the latest discovery.
   function drawStripOn(cv) {
     const g = cv.getContext('2d');
-    const w = cv.width / dpr;
+    const w = cv.width / dpr, h = cv.height / dpr;
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
-    g.clearRect(0, 0, w, cv.height / dpr);
-    const step = w / TIERS.length;
+    g.clearRect(0, 0, w, h);
+    const step = w / TIERS.length, y = h * 0.55, r = Math.min(step * 0.39, h * 0.36);
     TIERS.forEach((_, i) => {
-      const r = Math.min(step * 0.42, 7 + i * 0.9);
       const x = step * (i + 0.5);
-      if (i <= maxSeen) {
-        blit(g, i, x, 24, r, 0);
-        return;
+      if (i < LAST && step - 2 * r > 5) {
+        g.strokeStyle = i < maxSeen ? 'rgba(255, 208, 138, 0.6)' : 'rgba(255, 255, 255, 0.2)';
+        g.lineWidth = 2;
+        g.beginPath(); g.moveTo(x + r + 2, y); g.lineTo(x + step - r - 2, y); g.stroke();
       }
-      g.fillStyle = 'rgba(255, 255, 255, 0.08)';
-      g.strokeStyle = 'rgba(255, 255, 255, 0.2)';
-      g.lineWidth = 1.5;
-      g.beginPath(); g.arc(x, 24, r, 0, TAU); g.fill(); g.stroke();
-      g.fillStyle = 'rgba(255, 255, 255, 0.45)';
-      g.font = `bold ${Math.round(r * 1.1)}px ui-rounded, system-ui, sans-serif`;
-      g.textAlign = 'center';
-      g.textBaseline = 'middle';
-      g.fillText('?', x, 25);
+      if (i <= maxSeen) {
+        blit(g, i, x, y, r, 0);
+      } else {
+        g.fillStyle = 'rgba(255, 255, 255, 0.06)';
+        g.strokeStyle = 'rgba(255, 255, 255, 0.18)';
+        g.lineWidth = 1.5;
+        g.beginPath(); g.arc(x, y, r - 1, 0, TAU); g.fill(); g.stroke();
+        g.fillStyle = 'rgba(255, 255, 255, 0.4)';
+        g.font = `bold ${Math.round(r)}px ui-rounded, system-ui, sans-serif`;
+        g.textAlign = 'center';
+        g.textBaseline = 'middle';
+        g.fillText('?', x, y + 1);
+      }
+      if (i === maxSeen) {
+        g.strokeStyle = '#ffd08a';
+        g.lineWidth = 2;
+        g.beginPath(); g.arc(x, y, r + 2, 0, TAU); g.stroke();
+      }
     });
+  }
+
+  // ---------- collection ----------
+
+  let shownFruit = 0;
+
+  function sizeCanvas(cv, cssSize) {
+    cv.width = cv.height = Math.round(cssSize * dpr);
+    const g = cv.getContext('2d');
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    return g;
+  }
+
+  function showFruit(i) {
+    shownFruit = clamp(i, 0, LAST);
+    const t = TIERS[shownFruit], known = shownFruit <= maxSeen;
+    const g = sizeCanvas($('bigFruit'), 230);
+    if (known && faces.length) {
+      // Drawn fresh from the photo: the in-game pictures are too small to enlarge.
+      for (const part of ['draw', 'light', 'props']) FruitArt[part](g, 115, 122, 82, t.name, faces[shownFruit]);
+    } else {
+      g.fillStyle = 'rgba(255, 255, 255, 0.07)';
+      g.strokeStyle = 'rgba(255, 255, 255, 0.22)';
+      g.lineWidth = 3;
+      g.setLineDash([9, 8]);
+      g.beginPath(); g.arc(115, 122, 80, 0, TAU); g.fill(); g.stroke();
+      g.fillStyle = 'rgba(255, 255, 255, 0.45)';
+      g.font = 'bold 80px ui-rounded, system-ui, sans-serif';
+      g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.fillText('?', 115, 126);
+    }
+    const from = shownFruit > 0 ? TIERS[shownFruit - 1].name : '';
+    $('fruitName').textContent = known ? t.name : 'Not discovered yet';
+    $('fruitInfo').textContent = known
+      ? (from ? `${from} + ${from} · ${POINTS[shownFruit]} points` : 'The smallest fruit')
+      : (shownFruit === maxSeen + 1 ? `Merge ${from} + ${from} to discover it` : 'Keep merging to find out');
+    $('prevFruit').disabled = shownFruit === 0;
+    $('nextFruit').disabled = shownFruit === LAST;
+    document.querySelectorAll('#fruitGrid button').forEach((b, n) => b.classList.toggle('on', n === shownFruit));
+  }
+
+  function openCollection(i) {
+    openPanel('collectionModal');
+    $('collectionCount').textContent = `${maxSeen + 1} / ${TIERS.length} discovered`;
+    $('fruitGrid').replaceChildren(...TIERS.map((t, n) => {
+      const btn = document.createElement('button'), known = n <= maxSeen;
+      btn.setAttribute('aria-label', known ? t.name : 'Not discovered yet');
+      if (known) {
+        const cv = document.createElement('canvas');
+        blit(sizeCanvas(cv, 44), n, 22, 24, 15, 0);
+        btn.append(cv);
+      } else btn.textContent = '?';
+      btn.addEventListener('click', () => showFruit(n));
+      return btn;
+    }));
+    showFruit(i);
+  }
+
+  // Opens on the fruit that was tapped, or on the latest one when the tap missed the strip.
+  function tappedFruit(e, cv) {
+    const box = cv.getBoundingClientRect();
+    if (!e.detail || e.clientY < box.top) return maxSeen;
+    return clamp(Math.floor(((e.clientX - box.left) / box.width) * TIERS.length), 0, LAST);
   }
 
   // ---------- physics ----------
@@ -675,13 +770,15 @@
       $(id).classList.toggle('on', !!on);
       $(id).querySelector('b').textContent = count > 1 ? count : '';
     };
-    badge('shakeBtn', shakes);
     badge('bombBtn', powers[BOMB], stash !== null && held === BOMB);
     badge('rainbowBtn', powers[RAINBOW], stash !== null && held === RAINBOW);
     badge('undoBtn', undosLeft && lastDrop ? 1 : 0);
     $('holdBtn').classList.toggle('empty', holdUsed);
+    $('holdBtn').classList.toggle('full', hold !== null);
     const from = Math.max(0, nextShakeAt - SHAKE_EVERY);
-    $('shakeBtn').style.setProperty('--progress', clamp((score - from) / (nextShakeAt - from), 0, 1));
+    $('shakeBtn').classList.toggle('empty', !shakes);
+    $('shakeText').textContent = shakes ? (shakes > 1 ? `Ready × ${shakes}` : 'Ready') : `${score - from} / ${nextShakeAt - from}`;
+    $('shakeBar').style.transform = `scaleX(${shakes ? 1 : clamp((score - from) / (nextShakeAt - from), 0, 1)})`;
     const g = $('holdCanvas').getContext('2d');
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
     g.clearRect(0, 0, 30, 30);
@@ -973,7 +1070,7 @@
     ctx.clearRect(0, 0, W, H);
     if (shake > 0.3 && !calm) ctx.translate((Math.random() - 0.5) * shake, (Math.random() - 0.5) * shake);
 
-    drawJarBack();
+    ctx.drawImage(jarBack, 0, 0, W, H);
 
     const warn = clamp(dangerTime / DANGER_LIMIT, 0, 1);
     if (lineAlpha > 0.01) {
@@ -986,7 +1083,7 @@
         ctx.shadowColor = 'rgba(255, 60, 60, 0.9)';
         ctx.shadowBlur = 12 * warn;
       } else {
-        ctx.strokeStyle = `rgba(255, 238, 214, ${0.35 * lineAlpha})`;
+        ctx.strokeStyle = `rgba(255, 190, 190, ${0.5 * lineAlpha})`;
       }
       ctx.beginPath(); ctx.moveTo(LEFT, DANGER_Y); ctx.lineTo(RIGHT, DANGER_Y); ctx.stroke();
       ctx.restore();
@@ -1001,11 +1098,15 @@
       ctx.drawImage(s.shadow, b.x - d / 2 + b.r * 0.06, b.y - d / 2 + b.r * 0.16, d, d);
     }
     const landing = ready ? findLanding() : null;
-    if (landing) drawGhost(landing);
+    if (landing) drawAim(landing);
+    // Leaves and stems stop at the glass instead of poking through it.
+    ctx.save();
+    ctx.beginPath(); ctx.rect(JAR.x + 1, 0, JAR.w - 2, JAR.y + JAR.h - 1); ctx.clip();
     for (const b of balls) drawBall(b, warn);
+    ctx.restore();
     if (landing && landing.match) drawMatchGlow(landing.match);
     if (landing && held === BOMB) drawBlast(landing);
-    drawJarFront();
+    ctx.drawImage(jarFront, 0, 0, W, H);
     if (!over) {
       // The waiting fruit grows in, faded, until it can be dropped.
       const r = KINDS[held].r;
@@ -1108,12 +1209,24 @@
     return { x, y, match };
   }
 
-  function drawGhost({ x, y }) {
-    const r = KINDS[held].r;
+  // A dashed line down to a dashed circle where the waiting fruit would land.
+  function drawAim({ x, y }) {
+    const r = KINDS[held].r, from = dropY(held) + r + 6;
     if (y <= dropY(held) + r) return;
-    ctx.globalAlpha = 0.22;
-    blit(ctx, held, x, y, r, 0);
-    ctx.globalAlpha = 1;
+    ctx.save();
+    ctx.lineWidth = 2;
+    ctx.setLineDash([7, 8]);
+    ctx.strokeStyle = 'rgba(255, 236, 226, 0.5)';
+    if (y - r > from) { ctx.beginPath(); ctx.moveTo(x, from); ctx.lineTo(x, y - r); ctx.stroke(); }
+    ctx.beginPath(); ctx.arc(x, y, r - 1, 0, TAU);
+    ctx.globalAlpha = 0.3;
+    ctx.fillStyle = KINDS[held].color;
+    ctx.fill();
+    ctx.globalAlpha = 0.85;
+    ctx.setLineDash([6, 5]);
+    ctx.strokeStyle = KINDS[held].light;
+    ctx.stroke();
+    ctx.restore();
   }
 
   // The bomb's reach where it would land, with the fruit it would clear ringed.
@@ -1201,32 +1314,87 @@
   }
 
 
-  function drawJarBack() {
-    const glass = ctx.createLinearGradient(JAR.x, 0, JAR.x + JAR.w, 0);
-    glass.addColorStop(0, 'rgba(255, 255, 255, 0.13)');
-    glass.addColorStop(0.45, 'rgba(255, 255, 255, 0.04)');
-    glass.addColorStop(1, 'rgba(255, 255, 255, 0.10)');
-    roundRect(ctx, JAR.x, JAR.y, JAR.w, JAR.h, 26);
-    if (theme.glass) { ctx.fillStyle = theme.glass; ctx.fill(); }
-    ctx.fillStyle = glass;
-    ctx.fill();
-    ctx.strokeStyle = theme.edge || 'rgba(255, 255, 255, 0.38)';
-    ctx.lineWidth = 3;
-    ctx.stroke();
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.2)';
-    roundRect(ctx, JAR.x - 6, JAR.y - 7, JAR.w + 12, 14, 7);
-    ctx.fill();
+  // The jar is drawn once per size and theme: one picture behind the fruit, one in front.
+  let jarBack = null, jarFront = null;
+
+  function buildJar() {
+    const layer = (paint) => {
+      const c = document.createElement('canvas');
+      c.width = canvas.width; c.height = canvas.height;
+      const g = c.getContext('2d');
+      g.setTransform(ppu, 0, 0, ppu, 0, 0);
+      paint(g);
+      return c;
+    };
+    jarBack = layer(paintJarBack);
+    jarFront = layer(paintJarFront);
   }
 
-  function drawJarFront() {
-    const sheen = ctx.createLinearGradient(JAR.x, 0, JAR.x + JAR.w * 0.22, 0);
-    sheen.addColorStop(0, 'rgba(255, 255, 255, 0.07)');
-    sheen.addColorStop(1, 'rgba(255, 255, 255, 0)');
-    ctx.fillStyle = sheen;
-    roundRect(ctx, JAR.x + 2, JAR.y + 2, JAR.w * 0.22, JAR.h - 4, 24);
-    ctx.fill();
+  const fade = (g, x0, y0, x1, y1, stops) => {
+    const grad = g.createLinearGradient(x0, y0, x1, y1);
+    for (const [at, color] of stops) grad.addColorStop(at, color);
+    return grad;
+  };
+
+  function paintJarBack(g) {
+    const { x, y, w, h } = JAR;
+    roundRect(g, x, y, w, h, JAR_CORNER);
+    g.fillStyle = theme.glass || fade(g, 0, y, 0, y + h, [[0, 'rgba(24, 12, 38, 0.38)'], [1, 'rgba(18, 8, 30, 0.62)']]);
+    g.fill();
+    // The curved sides catch light; the middle stays clear.
+    g.fillStyle = fade(g, x, 0, x + w, 0, [
+      [0, 'rgba(255, 255, 255, 0.2)'], [0.07, 'rgba(255, 255, 255, 0.1)'], [0.22, 'rgba(255, 255, 255, 0)'],
+      [0.8, 'rgba(255, 255, 255, 0)'], [0.94, 'rgba(255, 255, 255, 0.07)'], [1, 'rgba(255, 255, 255, 0.15)'],
+    ]);
+    g.fill();
+    g.save();
+    g.clip();
+    g.fillStyle = fade(g, 0, y + 6, 0, y + 46, [[0, 'rgba(8, 2, 16, 0.4)'], [1, 'rgba(8, 2, 16, 0)']]);
+    g.fillRect(x, y, w, 46);
+    g.fillStyle = fade(g, 0, y + h - 60, 0, y + h, [[0, 'rgba(8, 2, 16, 0)'], [1, 'rgba(8, 2, 16, 0.45)']]);
+    g.fillRect(x, y + h - 60, w, 60);
+    g.restore();
+    // Far side of the glass, seen through the jar.
+    roundRect(g, x + 7, y + 9, w - 14, h - 15, JAR_CORNER - 6);
+    g.strokeStyle = 'rgba(255, 255, 255, 0.1)';
+    g.lineWidth = 1.5;
+    g.stroke();
   }
 
+  function paintJarFront(g) {
+    const { x, y, w, h } = JAR;
+    g.lineCap = 'round';
+    const shine = (color, width, path) => {
+      g.strokeStyle = color; g.lineWidth = width;
+      g.beginPath(); path(); g.stroke();
+    };
+    // Long reflection down the left, with a short break, and a thin one on the right.
+    const left = fade(g, 0, y + 60, 0, y + 430, [[0, 'rgba(255, 255, 255, 0.3)'], [1, 'rgba(255, 255, 255, 0.05)']]);
+    shine(left, 7, () => { g.moveTo(x + 17, y + 76); g.lineTo(x + 17, y + 330); });
+    shine(left, 7, () => { g.moveTo(x + 17, y + 350); g.lineTo(x + 17, y + 382); });
+    shine('rgba(255, 255, 255, 0.13)', 3, () => { g.moveTo(x + w - 13, y + 90); g.lineTo(x + w - 13, y + 250); });
+    // Light bending round the shoulders and the base.
+    shine('rgba(255, 255, 255, 0.34)', 3, () => { g.arc(x + 32, y + 40, 20, Math.PI * 1.05, Math.PI * 1.42); });
+    shine('rgba(255, 255, 255, 0.2)', 2.5, () => { g.arc(x + w - 32, y + 40, 20, Math.PI * 1.6, Math.PI * 1.92); });
+    shine('rgba(255, 255, 255, 0.28)', 2.5, () => { g.arc(x + w - 28, y + h - 28, 21, Math.PI * 0.1, Math.PI * 0.42); });
+    shine('rgba(255, 255, 255, 0.16)', 2.5, () => { g.arc(x + 28, y + h - 28, 21, Math.PI * 0.58, Math.PI * 0.9); });
+
+    roundRect(g, x + 1, y + 1, w - 2, h - 2, JAR_CORNER);
+    g.strokeStyle = theme.edge || fade(g, 0, y, 0, y + h, [[0, 'rgba(236, 220, 248, 0.85)'], [1, 'rgba(206, 182, 226, 0.6)']]);
+    g.lineWidth = 2;
+    g.stroke();
+
+    // The lip.
+    roundRect(g, 1, y - 8, W - 2, 16, 8);
+    g.fillStyle = 'rgba(40, 24, 60, 0.55)';
+    g.fill();
+    g.fillStyle = fade(g, 0, y - 8, 0, y + 8, [[0, 'rgba(255, 255, 255, 0.5)'], [0.45, 'rgba(255, 255, 255, 0.2)'], [1, 'rgba(255, 255, 255, 0.32)']]);
+    g.fill();
+    g.strokeStyle = theme.edge || 'rgba(236, 220, 248, 0.7)';
+    g.lineWidth = 1.2;
+    g.stroke();
+    shine('rgba(255, 255, 255, 0.65)', 1.8, () => { g.moveTo(14, y - 3.5); g.lineTo(120, y - 3.5); g.moveTo(134, y - 3.5); g.lineTo(150, y - 3.5); });
+  }
 
   function roundRect(g, x, y, w, h, r) {
     g.beginPath();
@@ -1238,7 +1406,7 @@
     g.closePath();
   }
 
-  let lastT = performance.now(), acc = 0, lineAlpha = 0;
+  let lastT = performance.now(), acc = 0, lineAlpha = 0.45;
   function frame(t) {
     const dt = Math.min((t - lastT) / 1000, 0.1);
     lastT = t;
@@ -1253,7 +1421,7 @@
         checkDanger(dt);
       }
       const near = dangerTime > 0 || balls.some((b) => now - b.born > 1.2 && b.y - b.r < DANGER_Y + 90);
-      lineAlpha = clamp(lineAlpha + (near ? dt * 3 : -dt * 1.5), 0, 1);
+      lineAlpha = clamp(lineAlpha + (near ? dt * 3 : -dt * 1.5), 0.45, 1);
       for (const p of particles) { p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 600 * dt; p.life -= dt; }
       for (const p of popups) { p.y -= 40 * dt; p.life -= dt; }
       for (const g of rings) { if (g.max === undefined) g.max = g.life; g.life -= dt; }
@@ -1316,6 +1484,11 @@
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     const onButton = document.activeElement && document.activeElement.tagName === 'BUTTON';
     const pauseKey = e.code === 'Escape' || e.code === 'KeyP';
+    if (panel) {
+      if (panel === 'collectionModal' && e.code in KEY_AIM) showFruit(shownFruit + KEY_AIM[e.code]);
+      if (!e.repeat && (pauseKey || (e.code === 'Enter' && !onButton))) closePanel();
+      return;
+    }
     if (over || paused) {
       const menuOpen = !$('startModal').classList.contains('hidden');
       const canContinue = menuOpen && !$('continueBtn').classList.contains('hidden');
@@ -1377,8 +1550,48 @@
     else MergeMusic.stop();
   }
 
-  function updateMusicBtn() { $('musicBtn').textContent = musicOn ? '🎵 Music: on' : '🎵 Music: off'; }
+  function setOption(id, value, off) {
+    $(id).querySelector('b').textContent = value;
+    $(id).classList.toggle('off', !!off);
+  }
 
+  function updateMusicBtn() { setOption('musicBtn', musicOn ? 'On' : 'Off', !musicOn); }
+
+  // Settings and the collection open over the game or the menu, and close back to where they came from.
+  let panel = null, panelFromMenu = false;
+  function openPanel(id) {
+    panel = id;
+    panelFromMenu = paused;
+    paused = true;
+    aiming = false;
+    aimKeys.clear();
+    save();
+    $('startModal').classList.add('hidden');
+    $(id).classList.remove('hidden');
+    if (document.activeElement) document.activeElement.blur();
+  }
+
+  function closePanel() {
+    $(panel).classList.add('hidden');
+    panel = null;
+    if (panelFromMenu) showStart();
+    else startPlaying(false);
+  }
+
+  // As with the power buttons: a mouse or touch click gives up focus, so Enter closes the panel.
+  for (const id of ['settingsModal', 'collectionModal']) {
+    $(id).addEventListener('click', (e) => { if (e.detail && document.activeElement) document.activeElement.blur(); });
+  }
+
+  const openSettings = () => openPanel('settingsModal');
+  $('evo').addEventListener('click', (e) => openCollection(tappedFruit(e, strip)));
+  $('startStrip').addEventListener('click', (e) => openCollection(tappedFruit(e, $('startStrip'))));
+  $('prevFruit').addEventListener('click', () => showFruit(shownFruit - 1));
+  $('nextFruit').addEventListener('click', () => showFruit(shownFruit + 1));
+  $('collectionDone').addEventListener('click', closePanel);
+  $('settingsBtn').addEventListener('click', openSettings);
+  $('menuSettingsBtn').addEventListener('click', openSettings);
+  $('settingsDone').addEventListener('click', closePanel);
   $('menuBtn').addEventListener('click', showStart);
   $('overMenuBtn').addEventListener('click', showStart);
   $('continueBtn').addEventListener('click', () => startPlaying(false));
@@ -1453,7 +1666,7 @@
     } catch (_) { /* share sheet dismissed */ }
   });
 
-  function updateSoundBtn() { $('soundBtn').textContent = soundOn ? '🔊' : '🔇'; }
+  function updateSoundBtn() { setOption('soundBtn', soundOn ? 'On' : 'Off', !soundOn); }
   $('soundBtn').addEventListener('click', () => {
     soundOn = !soundOn;
     localStorage.setItem('mm.sound', soundOn ? '1' : '0');
@@ -1481,6 +1694,7 @@
     localStorage.setItem('mm.theme', theme.id);
     document.body.dataset.theme = theme.id;
     $('scene').style.backgroundImage = theme.glass ? `url("themes/${theme.id}.webp")` : '';
+    buildJar();
   }
 
   function updateThemes(note) {
@@ -1502,7 +1716,7 @@
   }
 
   function updateArtBtn() {
-    $('artBtn').textContent = cartoon ? '🎨 Art mode: Cartoon' : '📸 Art mode: Real';
+    $('artBtn').querySelector('span').textContent = cartoon ? 'Art mode: Cartoon' : 'Art mode: Real';
   }
   $('artBtn').addEventListener('click', () => {
     cartoon = !cartoon;
@@ -1513,7 +1727,7 @@
   });
 
   function updateUprightBtn() {
-    $('uprightBtn').textContent = upright ? '🙂 Faces: upright' : '🙃 Faces: rolling';
+    setOption('uprightBtn', upright ? 'Upright' : 'Rolling');
   }
   $('uprightBtn').addEventListener('click', () => {
     upright = !upright;
@@ -1522,7 +1736,7 @@
   });
 
   function updateHapticBtn() {
-    $('hapticBtn').textContent = haptics ? '📳 Vibration: on' : '📴 Vibration: off';
+    setOption('hapticBtn', haptics ? 'On' : 'Off', !haptics);
   }
   $('hapticBtn').classList.toggle('hidden', !navigator.vibrate);
   $('hapticBtn').addEventListener('click', () => {
@@ -1533,7 +1747,7 @@
   });
 
   function updateMotionBtn() {
-    $('motionBtn').textContent = calm ? '🍃 Effects: gentle' : '✨ Effects: full';
+    setOption('motionBtn', calm ? 'Gentle' : 'Full');
     document.body.classList.toggle('calm', calm);
   }
   $('motionBtn').addEventListener('click', () => {
@@ -1569,7 +1783,7 @@
     get shakes() { return shakes; }, useShake,
     get powers() { return { bomb: powers[BOMB], rainbow: powers[RAINBOW] }; }, get hold() { return hold; },
     bomb: () => arm(BOMB), rainbow: () => arm(RAINBOW), swapHold, undo,
-    get held() { return held; }, get landing() { return findLanding(); }, get next() { return nextTier; },
+    get held() { return held; }, get landing() { return findLanding(); }, get next() { return nextTier; }, get peek() { return peekTier(); },
     fastForward(seconds) {
       for (let i = 0; i < seconds / SUB && !over; i++) { now += SUB; step(SUB); checkDanger(SUB); }
       reveal = null;

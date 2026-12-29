@@ -1,4 +1,4 @@
-const CACHE = 'merge-me-v25';
+const CACHE = 'merge-me-v29';
 const SHELL = [
   './', './index.html', './style.css', './game.js', './music.js', './art.js',
 ];
