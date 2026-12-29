@@ -12,10 +12,11 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icons/icon-192.png">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
-  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="style.css?v=25">
 </head>
 <body>
   <div id="sky" aria-hidden="true"><i class="sky1"></i><i class="sky2"></i><i class="sky3"></i><i class="sky4"></i></div>
+  <div id="scene" aria-hidden="true"></div>
   <div id="app">
     <header>
       <button id="menuBtn" class="iconBtn" aria-label="Menu">☰</button>
@@ -24,10 +25,16 @@
       <div class="chip"><span>Next</span><canvas id="nextCanvas"></canvas></div>
       <button id="soundBtn" class="iconBtn" aria-label="Toggle sound">🔊</button>
     </header>
+    <div id="tools">
+      <button id="holdBtn" class="tool" aria-label="Hold or swap fruit"><canvas id="holdCanvas"></canvas><small>Hold</small></button>
+      <button id="shakeBtn" class="tool" aria-label="Shake the jar"><i>🫨</i><small>Shake</small><b></b></button>
+      <button id="bombBtn" class="tool" aria-label="Use a bomb"><i>💣</i><small>Bomb</small><b></b></button>
+      <button id="rainbowBtn" class="tool" aria-label="Use a rainbow"><i>🌈</i><small>Rainbow</small><b></b></button>
+      <button id="undoBtn" class="tool" aria-label="Undo the last drop"><i>↩️</i><small>Undo</small><b></b></button>
+    </div>
     <main id="stage">
       <div id="board">
         <canvas id="game"></canvas>
-        <button id="shakeBtn" class="hidden" aria-label="Shake the jar">🫨<span id="shakeCount">1</span></button>
       </div>
     </main>
     <footer><canvas id="strip"></canvas></footer>
@@ -41,10 +48,18 @@
       <p class="bestLine">Best <b id="startBest">0</b></p>
       <button id="continueBtn" class="primary hidden">Continue</button>
       <button id="playBtn" class="primary">Play</button>
+      <div id="themes"></div>
+      <p id="themeName"></p>
+      <div class="row small"><button id="artBtn">📸 Art mode: Real</button></div>
       <div class="row small">
         <button id="musicBtn">🎵 Music: on</button>
         <button id="uprightBtn">🙃 Faces: rolling</button>
       </div>
+      <div class="row small">
+        <button id="hapticBtn">📳 Vibration: on</button>
+        <button id="motionBtn">✨ Effects: full</button>
+      </div>
+      <p class="keys">← → aim · Space drop · Esc pause</p>
     </div>
   </div>
 
@@ -61,8 +76,10 @@
     </div>
   </div>
 
-  <script src="music.js"></script>
-  <script src="game.js"></script>
+  <script src="music.js?v=25"></script>
+
+  <script src="art.js?v=25"></script>
+  <script src="game.js?v=25"></script>
   <script>
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));

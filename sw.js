@@ -1,13 +1,19 @@
-const CACHE = 'merge-me-v23';
+const CACHE = 'merge-me-v25';
 const SHELL = [
-  './', './index.html', './style.css', './game.js', './music.js',
-  './manifest.webmanifest',
+  './', './index.html', './style.css', './game.js', './music.js', './art.js',
+];
+// Nice to have offline; a missing one must not stop the game itself from installing.
+const EXTRAS = [
+  './manifest.webmanifest', './face.jpg',
   './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png',
+  ...['orchard', 'reef', 'snow', 'cosmic'].map((t) => `./themes/${t}-thumb.webp`),
+  ...Array.from({ length: 11 }, (_, i) => [`./faces/${i + 1}.jpg`, `./cartoons/${i + 1}.svg`]).flat(),
 ];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(
-    caches.open(CACHE).then((c) => c.addAll(SHELL).then(() => Promise.all(['./face.jpg', ...Array.from({ length: 11 }, (_, i) => `./faces/${i + 1}.jpg`)].map((u) => c.add(u).catch(() => {})))))
+    caches.open(CACHE).then((c) => c.addAll(SHELL.map((u) => new Request(u, { cache: 'reload' })))
+      .then(() => Promise.all(EXTRAS.map((u) => c.add(u).catch(() => {})))))
   );
   self.skipWaiting();
 });

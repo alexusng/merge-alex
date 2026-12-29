@@ -7,9 +7,14 @@ A fruit merge game with your face on every fruit. Drop fruit, match two of the s
 ## How it plays
 
 - **11 fruits, 11 faces.** Fruit you haven't made yet show as "?" until you unlock them.
-- **Shake (🫨):** earn one every 1,000 points and hold up to 3.
-- **Special fruits:** once you've unlocked every fruit, a few drops are special. A rainbow upgrades the fruit it touches, and a bomb clears small fruit nearby.
-- **Menu (☰):** continue or start a new game, switch the music on or off, and choose whether faces roll with the fruit or stay upright.
+- **Hold:** set a fruit aside for later, one swap per drop.
+- **Shake (🫨):** the first comes at 500 points, then one every 1,000. Hold up to 3.
+- **Bomb (💣):** making a Peach earns one. It clears small fruit inside the circle shown while you aim.
+- **Rainbow (🌈):** making a Coconut earns one. It upgrades any fruit it touches.
+- **Undo (↩️):** take back your last drop, once per game.
+- **Themes:** making a Coconut, a Pineapple, a Golden You, and three Golden Yous in total each unlock a new background and jar. Pick one in the menu.
+- **Menu (☰):** continue or start a new game, switch the music on or off, switch the art mode between **Real** (photos) and **Cartoon** (drawings), choose whether faces roll with the fruit or stay upright, and turn vibration or flashing effects down.
+- **Keyboard:** ← → (or A D) aim, Space drops, Esc pauses, Enter starts or continues.
 
 Your best score, unlocked fruit and current game are saved on the device.
 
@@ -37,6 +42,8 @@ Faces are square JPGs in `faces/`, one per fruit:
     faces/5.jpg   Orange         faces/11.jpg  Golden You
     faces/6.jpg   Apple
 
+The **Cartoon** drawings are square SVGs in `cartoons/`, numbered the same way.
+
 To put a face on the home-screen icon (needs Pillow, `pip install pillow`):
 
     python3 make_icons.py faces/11.jpg
@@ -45,4 +52,4 @@ To put a face on the home-screen icon (needs Pillow, `pip install pillow`):
 
 The site is hosted on GitHub Pages: every push to `main` updates it. Setup, once: repo → **Settings → Pages** → Source **Deploy from a branch**, branch `main`, folder `/ (root)`.
 
-When you change game files, bump `CACHE` in `sw.js` (e.g. `merge-me-v21`) so phones drop the old cached copy.
+When you change game files, raise the version in two places: `CACHE` in `sw.js` and the `?v=` numbers in `index.html`. That way browsers never mix old and new files.

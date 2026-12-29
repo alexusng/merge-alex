@@ -10,8 +10,7 @@
   const ITER = 6;                  // collision passes per substep; fewer lets piled fruit overlap
   const DANGER_LIMIT = 2.5;
   const TAU = Math.PI * 2;
-  const SPRITE_PAD = 1.3;
-  const FACE_RATIO = 0.94;         // face radius as a share of the fruit radius; the rest is the coloured rim
+  const SPRITE_PAD = FruitArt.PAD;
 
   // Bounce tuning. Speeds are in pixels per physics substep (1/240 s).
   const BOUNCE = 0.25;            // fruit vs fruit, 0 = dead stop, 1 = superball
@@ -42,27 +41,32 @@
   const COMBO_WINDOW = 1.2;       // seconds between merges to keep a combo going
   const MAX_COMBO = 5;
   const REVEAL_SECONDS = 3;
-  const SPECIAL_CHANCE = 1 / 40;  // per drop, once unlocked
-  const SPECIAL_MIN_GAP = 20;     // normal drops between specials
+  const BOMB_FROM = 7;            // making a Peach earns a bomb
+  const RAINBOW_FROM = 8;         // making a Coconut earns a rainbow
+  const MAX_POWERS = 2;           // of each kind held at once
+  const UNDOS = 1;                // per game
   const BOMB_RADIUS = 120;        // small fruit inside this are destroyed, bigger ones blasted away
   const BOMB_MAX_TIER = 3;        // Blueberry..Plum get destroyed
-  const SHAKE_EVERY = 1000;       // points per earned jar shake
+  const FIRST_SHAKE = 500;        // points for the first jar shake
+  const SHAKE_EVERY = 1000;       // points for each one after that
   const MAX_SHAKES = 3;
+  const AIM_SPEED = 340;          // px per second when aiming with the keyboard
+  const SAVE_VERSION = 2;         // saves without a version are from before v25
 
   const bounceOff = (v, allowBounce) => (allowBounce && Math.abs(v) > BOUNCE_MIN_SPEED ? -v * WALL_BOUNCE : 0);
 
   const TIERS = [
-    { name: 'Blueberry',  r: 15,  color: '#4f63d8', light: '#8fa0ff', dark: '#28348a', decor: 'calyx' },
-    { name: 'Cherry',     r: 21,  color: '#e0233c', light: '#ff7184', dark: '#8a0f20', decor: 'leaf' },
-    { name: 'Lime',       r: 28,  color: '#7ccf3a', light: '#c4f28b', dark: '#3e7d14', decor: 'none' },
-    { name: 'Plum',       r: 35,  color: '#8e3fa8', light: '#c98ae0', dark: '#4e1b61', decor: 'leaf' },
-    { name: 'Orange',     r: 43,  color: '#ff9420', light: '#ffc47a', dark: '#b35a00', decor: 'leaf' },
-    { name: 'Apple',      r: 52,  color: '#e8433a', light: '#ff8f84', dark: '#8f1c15', decor: 'leaf' },
-    { name: 'Mango',      r: 62,  color: '#ffc23d', light: '#ffe49a', dark: '#c77d00', decor: 'leaf' },
-    { name: 'Peach',      r: 72,  color: '#ffab8a', light: '#ffd8c6', dark: '#c4603c', decor: 'leaf' },
-    { name: 'Coconut',    r: 84,  color: '#8a5a35', light: '#c08a5e', dark: '#4a2c14', decor: 'none' },
-    { name: 'Pineapple',  r: 97,  color: '#f2c93a', light: '#fff09a', dark: '#a87b00', decor: 'spikes' },
-    { name: 'Golden You', r: 112, color: '#f5c518', light: '#fff3a6', dark: '#9c7400', decor: 'crown' },
+    { name: 'Blueberry',  r: 15,  color: '#4f63d8', light: '#8fa0ff', dark: '#28348a' },
+    { name: 'Cherry',     r: 21,  color: '#e0233c', light: '#ff7184', dark: '#8a0f20' },
+    { name: 'Lime',       r: 28,  color: '#7ccf3a', light: '#c4f28b', dark: '#3e7d14' },
+    { name: 'Plum',       r: 35,  color: '#8e3fa8', light: '#c98ae0', dark: '#4e1b61' },
+    { name: 'Orange',     r: 43,  color: '#ff9420', light: '#ffc47a', dark: '#b35a00' },
+    { name: 'Apple',      r: 52,  color: '#e8433a', light: '#ff8f84', dark: '#8f1c15' },
+    { name: 'Mango',      r: 62,  color: '#ffc23d', light: '#ffe49a', dark: '#c77d00' },
+    { name: 'Peach',      r: 72,  color: '#ffab8a', light: '#ffd8c6', dark: '#c4603c' },
+    { name: 'Coconut',    r: 84,  color: '#8a5a35', light: '#c08a5e', dark: '#4a2c14' },
+    { name: 'Pineapple',  r: 97,  color: '#f2c93a', light: '#fff09a', dark: '#a87b00' },
+    { name: 'Golden You', r: 112, color: '#f5c518', light: '#fff3a6', dark: '#9c7400' },
   ];
   // Fruit size relative to the box is the main difficulty lever: bigger fruit leave less room to sort things out.
   const FRUIT_SCALE = 1.10;
@@ -74,6 +78,15 @@
     { name: 'Bomb', r: Math.round(26 * FRUIT_SCALE), color: '#2b2f4a', light: '#6d7399', dark: '#11131f', special: 'bomb' },
   ]);
   const isSpecial = (tier) => tier > LAST;
+  // Each theme unlocks for good once its fruit has been made (goldens = that many Golden Yous, across all games).
+  // glass and edge colour the jar.
+  const THEMES = [
+    { id: 'classic', name: 'Classic', tier: 0 },
+    { id: 'orchard', name: 'Sunset Orchard', tier: 8, glass: 'rgba(22, 30, 58, 0.72)', edge: '#f3e3bd' },
+    { id: 'reef', name: 'Coral Reef', tier: 9, glass: 'rgba(4, 26, 50, 0.74)', edge: '#8fe9ff' },
+    { id: 'snow', name: 'Cozy Knit', tier: 10, glass: 'rgba(18, 24, 56, 0.76)', edge: '#ffffff' },
+    { id: 'cosmic', name: 'Cosmic Groove', tier: 10, goldens: 3, glass: 'rgba(35, 16, 74, 0.84)', edge: '#ffc531' },
+  ];
   const dropY = (tier) => JAR.y + 8 + KINDS[tier].r;
   const POINTS = TIERS.map((_, i) => ((i + 1) * (i + 2)) / 2);
   const BAG_COUNTS = [5, 4, 3, 2, 1];  // how many of each starting fruit are in a full bag
@@ -86,7 +99,7 @@
   const strip = $('strip');
 
   let ppu = 1, viewScale = 1, dpr = 1;
-  let faces = [], ownFaces = TIERS.map(() => null), defaultFace = null;
+  let faces = [], ownFaces = TIERS.map(() => null), cartoonFaces = TIERS.map(() => null), defaultFace = null;
   let sprites = [];
   let balls = [], particles = [], popups = [], rings = [];
   let held = 0, nextTier = 0, aimX = W / 2, canDropAt = 0, aiming = false;
@@ -94,17 +107,31 @@
   let over = false, paused = false, dangerTime = 0, now = 0;
   let soundOn = localStorage.getItem('mm.sound') !== '0';
   let upright = localStorage.getItem('mm.upright') === '1';
+  let cartoon = localStorage.getItem('mm.artMode') === 'cartoon';
   let maxSeen = Math.max(4, Number(localStorage.getItem('mm.maxSeen')) || 0);
   let reveal = null, swallowTap = false;
+  let theme = THEMES[0];
+  let goldens = Number(localStorage.getItem('mm.goldens')) || (maxSeen >= LAST ? 1 : 0);
   let combo = 0, lastMergeAt = -10, shake = 0;
-  let shakes = 0, nextShakeAt = SHAKE_EVERY, dangerGraceUntil = 0, gameMax = 0;
+  let shakes = 0, nextShakeAt = FIRST_SHAKE, dangerGraceUntil = 0, gameMax = 0;
   let musicOn = localStorage.getItem('mm.music') !== '0';
   let shareFile = null;
-  let sinceSpecial = 0, flash = 0;
+  let flash = 0;
+  let powers = { [BOMB]: 0, [RAINBOW]: 0 };
+  let stash = null;                      // the fruit set aside while a power is in hand
+  let hold = null, holdUsed = false;     // the hold slot allows one swap per drop
+  let undosLeft = UNDOS, lastDrop = null;
   let bag = [];
+  let newBest = false;                   // this game has beaten the old best
+  let haptics = localStorage.getItem('mm.haptics') !== '0';
+  let calm = localStorage.getItem('mm.motion') ? localStorage.getItem('mm.motion') === 'reduced' : matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const aimKeys = new Set();
   let audio = null, lastThudAt = -1;
 
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const buzz = (pattern) => { if (haptics && navigator.vibrate) navigator.vibrate(pattern); };
+  // 0..1 blink for warnings and glows; holds steady when motion is reduced.
+  const blink = (rate) => (calm ? 1 : Math.abs(Math.sin(now * rate)));
 
   // Fruit come from a shuffled bag that refills when empty, so no fruit stays away for long.
   function randTier() {
@@ -191,83 +218,10 @@
     return c;
   }
 
-  function drawDecor(g, cx, cy, R, t) {
-    if (t.decor === 'leaf') {
-      g.strokeStyle = '#6b4320'; g.lineWidth = Math.max(1.5, R * 0.07); g.lineCap = 'round';
-      g.beginPath(); g.moveTo(cx, cy - R * 0.88); g.quadraticCurveTo(cx + R * 0.02, cy - R * 1.08, cx + R * 0.1, cy - R * 1.18); g.stroke();
-      g.fillStyle = '#4fb348';
-      g.beginPath(); g.ellipse(cx + R * 0.3, cy - R * 1.08, R * 0.24, R * 0.1, -0.45, 0, TAU); g.fill();
-    } else if (t.decor === 'calyx') {
-      g.fillStyle = t.dark;
-      g.beginPath();
-      for (let i = 0; i < 10; i++) {
-        const a = -Math.PI / 2 + (i * Math.PI) / 5;
-        const rr = i % 2 === 0 ? R * 0.22 : R * 0.09;
-        g.lineTo(cx + Math.cos(a) * rr, cy - R * 0.86 + Math.sin(a) * rr);
-      }
-      g.closePath(); g.fill();
-    } else if (t.decor === 'spikes') {
-      g.fillStyle = '#3f9a3a';
-      for (let i = -2; i <= 2; i++) {
-        const a = -Math.PI / 2 + i * 0.32;
-        const bx = cx + i * R * 0.09, by = cy - R * 0.88;
-        g.beginPath();
-        g.moveTo(bx - R * 0.07, by);
-        g.lineTo(bx + Math.cos(a) * R * (0.42 - Math.abs(i) * 0.05), by + Math.sin(a) * R * (0.42 - Math.abs(i) * 0.05));
-        g.lineTo(bx + R * 0.07, by);
-        g.closePath(); g.fill();
-      }
-    } else if (t.decor === 'crown') {
-      const w = R * 0.62, base = cy - R * 0.86, top = cy - R * 1.27;
-      g.fillStyle = '#ffd700'; g.strokeStyle = '#9c7400'; g.lineWidth = Math.max(1.5, R * 0.03);
-      g.beginPath();
-      g.moveTo(cx - w / 2, base);
-      g.lineTo(cx - w / 2, top + R * 0.08);
-      g.lineTo(cx - w / 4, base - R * 0.18);
-      g.lineTo(cx, top);
-      g.lineTo(cx + w / 4, base - R * 0.18);
-      g.lineTo(cx + w / 2, top + R * 0.08);
-      g.lineTo(cx + w / 2, base);
-      g.closePath(); g.fill(); g.stroke();
-      g.fillStyle = '#e0233c';
-      g.beginPath(); g.arc(cx, base - R * 0.09, R * 0.05, 0, TAU); g.fill();
-    }
-  }
-
-  function drawFruit(g, cx, cy, R, t, face) {
-    const body = g.createRadialGradient(cx - R * 0.35, cy - R * 0.4, R * 0.1, cx, cy, R);
-    body.addColorStop(0, t.light);
-    body.addColorStop(1, t.color);
-    g.beginPath(); g.arc(cx, cy, R, 0, TAU); g.fillStyle = body; g.fill();
-
-    const fr = R * FACE_RATIO;
-    g.save();
-    g.beginPath(); g.arc(cx, cy, fr, 0, TAU); g.clip();
-    g.drawImage(face, cx - fr, cy - fr, fr * 2, fr * 2);
-    g.globalCompositeOperation = 'multiply';
-    g.globalAlpha = t.decor === 'crown' ? 0.45 : 0.25;
-    g.fillStyle = t.color;
-    g.fillRect(cx - fr, cy - fr, fr * 2, fr * 2);
-    g.restore();
-
-    g.lineWidth = Math.max(1, R * 0.02);
-    g.strokeStyle = t.dark;
-    g.beginPath(); g.arc(cx, cy, fr, 0, TAU); g.stroke();
-    g.globalAlpha = 0.6;
-    g.beginPath(); g.arc(cx, cy, R - g.lineWidth / 2, 0, TAU); g.stroke();
-    g.globalAlpha = 1;
-
-    g.save();
-    g.globalAlpha = 0.35; g.fillStyle = '#fff';
-    g.beginPath(); g.ellipse(cx - R * 0.5, cy - R * 0.55, R * 0.2, R * 0.1, -0.7, 0, TAU); g.fill();
-    g.restore();
-
-    drawDecor(g, cx, cy, R, t);
-  }
-
   function resolveFaces() {
     let carry = null;
     faces = TIERS.map((_, i) => {
+      if (cartoon && cartoonFaces[i]) return cartoonFaces[i];
       if (ownFaces[i]) carry = ownFaces[i];
       return carry || defaultFace || placeholderFace(i);
     });
@@ -325,7 +279,16 @@
       const c = document.createElement('canvas');
       c.width = c.height = size;
       if (t.special) drawSpecial(c.getContext('2d'), size / 2, size / 2, t.r * ppu, t.special);
-      else drawFruit(c.getContext('2d'), size / 2, size / 2, t.r * ppu, t, faces[i]);
+      else FruitArt.draw(c.getContext('2d'), size / 2, size / 2, t.r * ppu, t.name, faces[i]);
+      let light = null, props = null;
+      if (!t.special) {
+        light = document.createElement('canvas');
+        light.width = light.height = Math.ceil(t.r * 2 * ppu);
+        FruitArt.light(light.getContext('2d'), light.width / 2, light.width / 2, t.r * ppu, t.name);
+        props = document.createElement('canvas');
+        props.width = props.height = size;
+        FruitArt.props(props.getContext('2d'), size / 2, size / 2, t.r * ppu, t.name);
+      }
       const shadow = document.createElement('canvas');
       shadow.width = shadow.height = size;
       const sg = shadow.getContext('2d');
@@ -335,10 +298,11 @@
       grad.addColorStop(1, 'rgba(10, 0, 20, 0)');
       sg.fillStyle = grad;
       sg.fillRect(0, 0, size, size);
-      return { c, size, shadow };
+      return { c, size, shadow, light, props };
     });
     drawNext();
     drawStrip();
+    updateTools();
   }
 
   function blit(g, tier, x, y, radius, angle) {
@@ -349,6 +313,10 @@
     g.translate(x, y);
     if (angle) g.rotate(angle);
     g.drawImage(s.c, -d / 2, -d / 2, d, d);
+    if (s.light) {
+      g.drawImage(s.light, -radius, -radius, radius * 2, radius * 2);
+      g.drawImage(s.props, -d / 2, -d / 2, d, d);
+    }
     g.restore();
   }
 
@@ -365,7 +333,10 @@
 
   async function initFaces() {
     defaultFace = await tryLoad('face.jpg');
-    ownFaces = await Promise.all(TIERS.map((_, i) => tryLoad(`faces/${i + 1}.jpg`)));
+    [ownFaces, cartoonFaces] = await Promise.all([
+      Promise.all(TIERS.map((_, i) => tryLoad(`faces/${i + 1}.jpg`))),
+      Promise.all(TIERS.map((_, i) => tryLoad(`cartoons/${i + 1}.svg`))),
+    ]);
     resolveFaces();
     buildSprites();
   }
@@ -381,6 +352,7 @@
     canvas.width = Math.round(W * ppu);
     canvas.height = Math.round(H * ppu);
     nextCanvas.width = nextCanvas.height = Math.round(30 * dpr);
+    $('holdCanvas').width = $('holdCanvas').height = Math.round(30 * dpr);
     strip.width = Math.round(strip.clientWidth * dpr);
     strip.height = Math.round(40 * dpr);
     buildSprites();
@@ -560,6 +532,8 @@
     return true;
   }
 
+  const bombClears = (o) => o.tier <= BOMB_MAX_TIER || isSpecial(o.tier);
+
   function explode(bomb) {
     bomb.dead = true;
     let gained = 0;
@@ -568,7 +542,7 @@
       const dx = o.x - bomb.x, dy = o.y - bomb.y;
       const d = Math.hypot(dx, dy) || 0.001;
       if (d - o.r > BOMB_RADIUS) continue;
-      if (o.tier <= BOMB_MAX_TIER || isSpecial(o.tier)) {
+      if (bombClears(o)) {
         o.dead = true;
         if (!isSpecial(o.tier)) gained += POINTS[o.tier] * 2;
         burst(o.x, o.y, KINDS[o.tier], 12);
@@ -579,14 +553,14 @@
         o.sqv += 4;
       }
     }
-    burst(bomb.x, bomb.y, { light: '#ffd23f', color: '#ff7a1a' }, 50);
+    burst(bomb.x, bomb.y, { r: KINDS[BOMB].r, light: '#ffd23f', color: '#ff7a1a' }, 50);
     popups.push({ x: bomb.x, y: bomb.y - 20, text: 'BOOM!', life: 1.2, big: true });
     if (gained) addScore(gained, bomb.x, bomb.y + 10, 1);
     shake = Math.max(shake, 16);
     flash = 1;
     dangerGraceUntil = Math.max(dangerGraceUntil, now + 1.5);
     boom();
-    if (navigator.vibrate) navigator.vibrate([30, 30, 90]);
+    buzz([30, 30, 90]);
   }
 
   function promote(fromTier, x, y, vx, vy) {
@@ -624,6 +598,14 @@
     sound(t, false);
     if (t >= 5) shake = Math.max(shake, (t - 3) * 1.5);
     if (mult >= 3) shake = Math.max(shake, 4);
+    if (t === BOMB_FROM) earn(BOMB, '💣 Bomb earned!');
+    if (t === RAINBOW_FROM) earn(RAINBOW, '🌈 Rainbow earned!');
+    if (t === LAST) {
+      goldens++;
+      localStorage.setItem('mm.goldens', String(goldens));
+      const won = THEMES.find((th) => th.goldens === goldens);
+      if (won) { popups.push({ x: W / 2, y: 215, text: `🎨 New theme: ${won.name}`, life: 3, big: true, small: true }); fanfare(); }
+    }
     if (t > maxSeen) {
       maxSeen = t;
       localStorage.setItem('mm.maxSeen', String(t));
@@ -632,7 +614,7 @@
       aiming = false;
       fanfare();
     }
-    if (navigator.vibrate) navigator.vibrate(t >= 6 ? 40 : 12);
+    buzz(t >= 6 ? 40 : 12);
   }
 
   // ---------- effects ----------
@@ -657,6 +639,7 @@
     if (mult > 1) popups.push({ x, y: y - 28, text: `x${mult} combo!`, life: 1.1, big: true });
     if (score > best) {
       best = score;
+      newBest = true;
       localStorage.setItem('mm.best', String(best));
     }
     while (score >= nextShakeAt) {
@@ -666,19 +649,108 @@
         popups.push({ x: W / 2, y: 210, text: '🫨 Shake earned!', life: 1.5, big: true });
       }
     }
-    updateShakeBtn();
+    updateTools();
     updateHud();
   }
 
-  function updateShakeBtn() {
-    $('shakeBtn').classList.toggle('hidden', shakes === 0 || over);
-    $('shakeCount').textContent = shakes > 1 ? `×${shakes}` : '';
+  // ---------- power-ups ----------
+
+  function earn(kind, text) {
+    if (powers[kind] >= MAX_POWERS) return;
+    powers[kind]++;
+    popups.push({ x: W / 2, y: 180, text, life: 1.8, big: true });
+    updateTools();
+  }
+
+  function tip(text) {
+    popups = popups.filter((p) => !p.tip);
+    popups.push({ x: W / 2, y: 250, text, life: 2, big: true, small: true, tip: true });
+  }
+
+  const busy = () => over || paused || reveal;
+
+  function updateTools() {
+    const badge = (id, count, on) => {
+      $(id).classList.toggle('empty', !count);
+      $(id).classList.toggle('on', !!on);
+      $(id).querySelector('b').textContent = count > 1 ? count : '';
+    };
+    badge('shakeBtn', shakes);
+    badge('bombBtn', powers[BOMB], stash !== null && held === BOMB);
+    badge('rainbowBtn', powers[RAINBOW], stash !== null && held === RAINBOW);
+    badge('undoBtn', undosLeft && lastDrop ? 1 : 0);
+    $('holdBtn').classList.toggle('empty', holdUsed);
+    const from = Math.max(0, nextShakeAt - SHAKE_EVERY);
+    $('shakeBtn').style.setProperty('--progress', clamp((score - from) / (nextShakeAt - from), 0, 1));
+    const g = $('holdCanvas').getContext('2d');
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    g.clearRect(0, 0, 30, 30);
+    if (hold !== null && sprites.length) blit(g, hold, 15, 17, isSpecial(hold) ? 9 : 8 + hold, 0);
+  }
+
+  // Puts a bomb or rainbow in hand instead of the current fruit; tapping it again puts it back.
+  function arm(kind) {
+    if (busy()) return;
+    if (stash !== null && held === kind) {
+      held = stash; stash = null;
+    } else if (!powers[kind]) {
+      tip(kind === BOMB ? '💣 Make a Peach to earn one' : '🌈 Make a Coconut to earn one');
+      return;
+    } else {
+      if (stash === null) stash = held;
+      held = kind;
+      tip(kind === BOMB ? '💣 Clears small fruit in the circle' : '🌈 Upgrades any fruit it touches');
+    }
+    updateTools();
+  }
+
+  function swapHold() {
+    if (busy()) return;
+    if (holdUsed) { tip('One swap per drop'); return; }
+    if (stash !== null) { held = stash; stash = null; }
+    if (hold === null) {
+      hold = held; held = nextTier; nextTier = randTier();
+      drawNext();
+    } else {
+      [hold, held] = [held, hold];
+    }
+    holdUsed = true;
+    updateTools();
+  }
+
+  function snapshot() {
+    return {
+      score, best, newBest, goldens, held, nextTier, stash, hold, holdUsed, shakes, nextShakeAt, gameMax,
+      bag: [...bag], powers: { ...powers },
+      balls: balls.map((b) => ({ ...b, slump: 0, slumpOn: null, slumpGaveUp: null, support: null, wall: 0 })),
+    };
+  }
+
+  // Takes back the last drop and everything it caused. Newly discovered fruit stay discovered.
+  function undo() {
+    if (busy()) return;
+    if (!undosLeft) { tip('Undo already used this game'); return; }
+    if (!lastDrop) { tip('Drop a fruit first'); return; }
+    ({ score, best, newBest, goldens, held, nextTier, stash, hold, holdUsed, shakes, nextShakeAt, gameMax, bag, powers, balls } = lastDrop);
+    localStorage.setItem('mm.best', String(best));
+    localStorage.setItem('mm.goldens', String(goldens));
+    lastDrop = null;
+    undosLeft--;
+    combo = 0; dangerTime = 0;
+    particles = []; rings = []; popups = [];
+    canDropAt = now + 0.2;
+    tip('↩️ Last drop undone');
+    updateHud();
+    drawNext();
+    updateTools();
+    save();
   }
 
   function useShake() {
-    if (!shakes || over || paused || reveal) return;
+    if (busy()) return;
+    if (!shakes) { tip(`🫨 Next shake at ${nextShakeAt} points`); return; }
     shakes--;
-    updateShakeBtn();
+    updateTools();
     for (const b of balls) {
       b.px += (Math.random() - 0.5) * 5;
       b.py += 2 + Math.random() * 2;
@@ -687,7 +759,7 @@
     shake = Math.max(shake, 12);
     dangerGraceUntil = now + 2.5;
     if (soundOn && audio) { tone(90, 0, 0.4, 'triangle', 0.35); tone(60, 0.05, 0.5, 'sine', 0.3); }
-    if (navigator.vibrate) navigator.vibrate(80);
+    buzz(80);
   }
 
   let shownScore = -1;
@@ -787,29 +859,21 @@
 
   function drop() {
     if (over || paused || now < canDropAt) return;
+    if (undosLeft) lastDrop = snapshot();
+    if (!isSpecial(held)) gameMax = Math.max(gameMax, held);
     const r = KINDS[held].r;
     balls.push(makeBall(held, clamp(aimX, LEFT + r, RIGHT - r), dropY(held)));
-    held = nextTier;
-    nextTier = pickNext();
+    if (stash !== null) {
+      powers[held]--;
+      held = stash; stash = null;
+    } else {
+      held = nextTier;
+      nextTier = randTier();
+    }
+    holdUsed = false;
+    updateTools();
     canDropAt = now + DROP_COOLDOWN;
     drawNext();
-  }
-
-  function pickNext() {
-    sinceSpecial++;
-    // Specials unlock only after every normal fruit has been discovered at least once.
-    if (maxSeen >= LAST && sinceSpecial > SPECIAL_MIN_GAP && Math.random() < SPECIAL_CHANCE) {
-      sinceSpecial = 0;
-      const kind = Math.random() < 0.6 ? RAINBOW : BOMB;
-      const key = 'mm.seen.' + KINDS[kind].special;
-      if (!localStorage.getItem(key)) {
-        localStorage.setItem(key, '1');
-        const tip = kind === RAINBOW ? '🌈 Rainbow next: merges with any fruit!' : '💣 Bomb next: clears small fruit!';
-        popups.push({ x: W / 2, y: 250, text: tip, life: 3, big: true, small: true });
-      }
-      return kind;
-    }
-    return randTier();
   }
 
   function checkDanger(dt) {
@@ -823,20 +887,21 @@
     over = true;
     localStorage.removeItem('mm.state');
     $('finalScore').textContent = score;
-    $('finalBest').textContent = score >= best && score > 0 ? '🎉 New best!' : 'Best: ' + best;
+    $('finalBest').textContent = newBest ? '🎉 New best!' : 'Best: ' + best;
     $('overModal').classList.remove('hidden');
-    updateShakeBtn();
+    updateTools();
     shareFile = null;
     buildShareFile().then((f) => { shareFile = f; }).catch(() => {});
-    if (navigator.vibrate) navigator.vibrate([60, 60, 120]);
+    buzz([60, 60, 120]);
   }
 
   function newGame() {
     balls = []; particles = []; popups = []; rings = [];
-    score = 0; over = false; dangerTime = 0;
+    score = 0; newBest = false; over = false; dangerTime = 0;
     combo = 0; shake = 0; reveal = null;
-    shakes = 0; nextShakeAt = SHAKE_EVERY; dangerGraceUntil = 0; gameMax = 0; sinceSpecial = 0;
-    updateShakeBtn();
+    shakes = 0; nextShakeAt = FIRST_SHAKE; dangerGraceUntil = 0; gameMax = 0;
+    powers = { [BOMB]: 0, [RAINBOW]: 0 }; stash = null; hold = null; holdUsed = false; undosLeft = UNDOS; lastDrop = null;
+    updateTools();
     bag = [];
     held = randTier(); nextTier = randTier();
     canDropAt = now + 0.2;
@@ -848,9 +913,16 @@
 
   function save() {
     if (over) return;
+    const round = (v, k) => Math.round(v * k) / k;
     const state = {
-      score, held, nextTier, shakes, nextShakeAt, gameMax, bag,
-      balls: balls.map((b) => [Math.round(b.x * 10) / 10, Math.round(b.y * 10) / 10, b.tier]),
+      v: SAVE_VERSION, newBest, dangerTime, combo,
+      mergeAge: Math.min(10, now - lastMergeAt), grace: Math.max(0, dangerGraceUntil - now),
+      score, held, nextTier, shakes, nextShakeAt, gameMax, bag, stash, hold, holdUsed, undosLeft,
+      bombs: powers[BOMB], rainbows: powers[RAINBOW],
+      balls: balls.map((b) => [
+        round(b.x, 100), round(b.y, 100), b.tier,
+        round(b.x - b.px, 1e4), round(b.y - b.py, 1e4), round(b.angle % TAU, 100), round(Math.min(10, now - b.born), 100), round(b.r, 10),
+      ]),
     };
     localStorage.setItem('mm.state', JSON.stringify(state));
   }
@@ -859,17 +931,33 @@
     try {
       const s = JSON.parse(localStorage.getItem('mm.state'));
       if (!s || !Array.isArray(s.balls)) return false;
+      const num = (v, d, lo, hi) => (Number.isFinite(v) ? clamp(v, lo, hi) : d);
       score = s.score | 0;
+      newBest = s.newBest === undefined ? score > 0 && score >= best : !!s.newBest;
       const spawnable = (t) => (isSpecial(t) && t <= BOMB) || (t >= 0 && t <= 4) ? t : 0;
       held = spawnable(s.held | 0);
       nextTier = spawnable(s.nextTier | 0);
       shakes = clamp(s.shakes | 0, 0, MAX_SHAKES);
-      nextShakeAt = Math.max(SHAKE_EVERY, s.nextShakeAt | 0);
+      nextShakeAt = Math.max(FIRST_SHAKE, s.nextShakeAt | 0);
+      const fruit = (t) => (Number.isInteger(t) && t >= 0 && t <= BOMB ? spawnable(t) : null);
+      powers = { [BOMB]: clamp(s.bombs | 0, 0, MAX_POWERS), [RAINBOW]: clamp(s.rainbows | 0, 0, MAX_POWERS) };
+      stash = isSpecial(held) && powers[held] ? fruit(s.stash) : null;
+      hold = fruit(s.hold);
+      holdUsed = !!s.holdUsed;
+      undosLeft = s.undosLeft === undefined ? UNDOS : clamp(s.undosLeft | 0, 0, UNDOS);
       gameMax = clamp(s.gameMax | 0, 0, LAST);
       bag = Array.isArray(s.bag) ? s.bag.filter((t) => Number.isInteger(t) && t >= 0 && t < BAG_COUNTS.length) : [];
-      balls = s.balls.map(([x, y, t]) => {
-        const b = makeBall(clamp(t | 0, 0, BOMB), x, y);
-        b.born = -10;
+      dangerTime = num(s.dangerTime, 0, 0, DANGER_LIMIT);
+      combo = num(s.combo, 0, 0, 999);
+      lastMergeAt = now - num(s.mergeAge, 10, 0, 10);
+      dangerGraceUntil = now + num(s.grace, 0, 0, 3);
+      balls = s.balls.map(([x, y, t, vx, vy, angle, age, r]) => {
+        const b = makeBall(clamp(t | 0, 0, BOMB), num(x, W / 2, LEFT, RIGHT), num(y, H / 2, 0, FLOOR));
+        b.px = b.x - num(vx, 0, -12, 12);
+        b.py = b.y - num(vy, 0, -12, 12);
+        b.angle = num(angle, b.angle, -TAU, TAU);
+        b.born = now - num(age, 10, 0, 10);
+        b.r = num(r, b.tr, 1, b.tr);
         return b;
       });
       return true;
@@ -883,7 +971,7 @@
   function render() {
     ctx.setTransform(ppu, 0, 0, ppu, 0, 0);
     ctx.clearRect(0, 0, W, H);
-    if (shake > 0.3) ctx.translate((Math.random() - 0.5) * shake, (Math.random() - 0.5) * shake);
+    if (shake > 0.3 && !calm) ctx.translate((Math.random() - 0.5) * shake, (Math.random() - 0.5) * shake);
 
     drawJarBack();
 
@@ -893,7 +981,7 @@
       ctx.setLineDash([8, 8]);
       ctx.lineWidth = 2;
       if (warn > 0) {
-        const pulse = 0.4 + 0.6 * Math.abs(Math.sin(now * 10)) * warn;
+        const pulse = 0.4 + 0.6 * blink(10) * warn;
         ctx.strokeStyle = `rgba(255, 70, 70, ${pulse})`;
         ctx.shadowColor = 'rgba(255, 60, 60, 0.9)';
         ctx.shadowBlur = 12 * warn;
@@ -916,6 +1004,7 @@
     if (landing) drawGhost(landing);
     for (const b of balls) drawBall(b, warn);
     if (landing && landing.match) drawMatchGlow(landing.match);
+    if (landing && held === BOMB) drawBlast(landing);
     drawJarFront();
     if (!over) {
       // The waiting fruit grows in, faded, until it can be dropped.
@@ -959,7 +1048,7 @@
     }
     ctx.globalAlpha = 1;
 
-    if (flash > 0.02) {
+    if (flash > 0.02 && !calm) {
       ctx.setTransform(ppu, 0, 0, ppu, 0, 0);
       ctx.fillStyle = `rgba(255, 240, 200, ${flash * 0.55})`;
       ctx.fillRect(0, 0, W, H);
@@ -979,14 +1068,20 @@
     ctx.scale(1 + q, 1 - q);
     if (ang) ctx.rotate(ang);
     ctx.drawImage(s.c, -d / 2, -d / 2, d, d);
+    if (s.light) {
+      if (ang) ctx.rotate(-ang);
+      ctx.drawImage(s.light, -b.r, -b.r, b.r * 2, b.r * 2);
+      if (ang) ctx.rotate(ang);
+      ctx.drawImage(s.props, -d / 2, -d / 2, d, d);
+    }
     if (overLine) {
-      ctx.globalAlpha = 0.45 + 0.55 * Math.abs(Math.sin(now * 8)) * warn;
+      ctx.globalAlpha = 0.45 + 0.55 * blink(8) * warn;
       ctx.strokeStyle = '#ff4646';
       ctx.lineWidth = 4;
       ctx.beginPath(); ctx.arc(0, 0, b.r + 2, 0, TAU); ctx.stroke();
       ctx.globalAlpha = 1;
     }
-    if (b.glow > 0) {
+    if (b.glow > 0 && !calm) {
       ctx.globalAlpha = b.glow * 0.75;
       ctx.fillStyle = '#fff';
       ctx.beginPath(); ctx.arc(0, 0, b.r, 0, TAU); ctx.fill();
@@ -1021,9 +1116,26 @@
     ctx.globalAlpha = 1;
   }
 
+  // The bomb's reach where it would land, with the fruit it would clear ringed.
+  function drawBlast({ x, y }) {
+    ctx.save();
+    ctx.fillStyle = 'rgba(255, 90, 60, 0.16)';
+    ctx.strokeStyle = 'rgba(255, 200, 120, 0.8)';
+    ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(x, y, BOMB_RADIUS, 0, TAU); ctx.fill();
+    ctx.setLineDash([7, 6]); ctx.stroke(); ctx.setLineDash([]);
+    ctx.strokeStyle = '#ff5a3c';
+    ctx.lineWidth = 4;
+    for (const b of balls) {
+      if (!bombClears(b) || Math.hypot(b.x - x, b.y - y) - b.r > BOMB_RADIUS) continue;
+      ctx.beginPath(); ctx.arc(b.x, b.y, b.r + 1, 0, TAU); ctx.stroke();
+    }
+    ctx.restore();
+  }
+
   function drawMatchGlow(b) {
     ctx.save();
-    ctx.globalAlpha = 0.75 + 0.25 * Math.sin(now * 6);
+    ctx.globalAlpha = 0.5 + 0.5 * blink(3);
     ctx.strokeStyle = '#fff3a6';
     ctx.lineWidth = 4;
     ctx.shadowColor = '#ffd23f';
@@ -1042,7 +1154,7 @@
     ctx.fillRect(0, 0, W, H);
 
     ctx.translate(cx, cy);
-    ctx.rotate(el * 0.6);
+    if (!calm) ctx.rotate(el * 0.6);
     ctx.fillStyle = t.light;
     ctx.globalAlpha = 0.18;
     for (let i = 0; i < 12; i++) {
@@ -1051,9 +1163,9 @@
     }
     ctx.restore();
 
-    const p = Math.min(1, el / 0.55);
+    const p = calm ? 1 : Math.min(1, el / 0.55);
     const pop = 1 + Math.sin(p * Math.PI) * 0.25 * (1 - p) - (1 - p) * (1 - p);
-    blit(ctx, reveal.tier, cx, cy, 120 * Math.max(0.01, pop), Math.sin(el * 3) * 0.06);
+    blit(ctx, reveal.tier, cx, cy, 120 * Math.max(0.01, pop), calm ? 0 : Math.sin(el * 3) * 0.06);
 
     ctx.textAlign = 'center';
     ctx.lineWidth = 6;
@@ -1066,10 +1178,18 @@
     ctx.fillStyle = '#fff6ea';
     ctx.strokeText(t.name, cx, cy + 170);
     ctx.fillText(t.name, cx, cy + 170);
+    const unlocked = THEMES.find((th) => th.tier === reveal.tier && isUnlocked(th));
+    if (unlocked) {
+      ctx.font = 'bold 19px ui-rounded, system-ui, sans-serif';
+      ctx.fillStyle = '#ffd36e';
+      ctx.strokeText(`🎨 New theme: ${unlocked.name}`, cx, cy + 203);
+      ctx.fillText(`🎨 New theme: ${unlocked.name}`, cx, cy + 203);
+      ctx.fillStyle = '#fff6ea';
+    }
     if (el > 0.8) {
-      ctx.globalAlpha = 0.5 + 0.5 * Math.sin(el * 5);
+      ctx.globalAlpha = calm ? 1 : 0.5 + 0.5 * Math.sin(el * 5);
       ctx.font = '16px ui-rounded, system-ui, sans-serif';
-      ctx.fillText('tap to continue', cx, cy + 205);
+      ctx.fillText('tap to continue', cx, cy + (unlocked ? 235 : 205));
       ctx.globalAlpha = 1;
     }
     if (el > REVEAL_SECONDS) dismissReveal();
@@ -1086,10 +1206,11 @@
     glass.addColorStop(0, 'rgba(255, 255, 255, 0.13)');
     glass.addColorStop(0.45, 'rgba(255, 255, 255, 0.04)');
     glass.addColorStop(1, 'rgba(255, 255, 255, 0.10)');
-    ctx.fillStyle = glass;
     roundRect(ctx, JAR.x, JAR.y, JAR.w, JAR.h, 26);
+    if (theme.glass) { ctx.fillStyle = theme.glass; ctx.fill(); }
+    ctx.fillStyle = glass;
     ctx.fill();
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.38)';
+    ctx.strokeStyle = theme.edge || 'rgba(255, 255, 255, 0.38)';
     ctx.lineWidth = 3;
     ctx.stroke();
     ctx.fillStyle = 'rgba(255, 255, 255, 0.2)';
@@ -1126,6 +1247,7 @@
     if (!paused && !reveal) {
       now += dt;
       if (!over) {
+        if (aimKeys.size) moveAim(dt);
         acc += dt;
         while (acc >= SUB) { step(SUB); acc -= SUB; }
         checkDanger(dt);
@@ -1172,14 +1294,56 @@
   });
   stage.addEventListener('pointercancel', () => { aiming = false; });
 
-  const shakeBtn = $('shakeBtn');
-  shakeBtn.addEventListener('pointerdown', (e) => e.stopPropagation());
-  shakeBtn.addEventListener('pointerup', (e) => e.stopPropagation());
-  shakeBtn.addEventListener('click', (e) => { e.stopPropagation(); unlockAudio(); useShake(); });
+  // After a mouse or touch click the button gives up focus, so Space drops fruit instead of pressing it again.
+  const onTool = (id, use) => $(id).addEventListener('click', (e) => { unlockAudio(); use(); if (e.detail) $(id).blur(); });
+  onTool('holdBtn', swapHold);
+  onTool('shakeBtn', useShake);
+  onTool('bombBtn', () => arm(BOMB));
+  onTool('rainbowBtn', () => arm(RAINBOW));
+  onTool('undoBtn', undo);
+
+  const KEY_AIM = { ArrowLeft: -1, KeyA: -1, ArrowRight: 1, KeyD: 1 };
+  const DROP_KEYS = ['Space', 'ArrowDown', 'KeyS', 'Enter'];
+
+  function moveAim(dt) {
+    let dir = 0;
+    for (const code of aimKeys) dir += KEY_AIM[code];
+    const r = KINDS[held].r;
+    aimX = clamp(clamp(aimX, LEFT + r, RIGHT - r) + dir * AIM_SPEED * dt, LEFT + r, RIGHT - r);
+  }
+
+  document.addEventListener('keydown', (e) => {
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    const onButton = document.activeElement && document.activeElement.tagName === 'BUTTON';
+    const pauseKey = e.code === 'Escape' || e.code === 'KeyP';
+    if (over || paused) {
+      const menuOpen = !$('startModal').classList.contains('hidden');
+      const canContinue = menuOpen && !$('continueBtn').classList.contains('hidden');
+      if (e.repeat) return;
+      if (pauseKey && canContinue) startPlaying(false);
+      else if (e.code === 'Enter' && !onButton) startPlaying(!canContinue);
+      return;
+    }
+    if (pauseKey) { if (!e.repeat) showStart(); return; }
+    if (e.code in KEY_AIM) {
+      aimKeys.add(e.code);
+      e.preventDefault();
+    } else if (DROP_KEYS.includes(e.code) && !(onButton && (e.code === 'Space' || e.code === 'Enter'))) {
+      e.preventDefault();
+      if (e.repeat) return;
+      unlockAudio();
+      if (reveal) { if (performance.now() / 1000 - reveal.start > 0.4) dismissReveal(); }
+      else drop();
+    }
+  });
+  document.addEventListener('keyup', (e) => aimKeys.delete(e.code));
+  window.addEventListener('blur', () => aimKeys.clear());
 
   function showStart() {
     paused = true;
     aiming = false;
+    aimKeys.clear();
+    if (document.activeElement) document.activeElement.blur();
     save();
     const hasGame = !over && (balls.length > 0 || score > 0);
     $('continueBtn').classList.toggle('hidden', !hasGame);
@@ -1187,6 +1351,7 @@
     $('playBtn').classList.toggle('primary', !hasGame);
     $('startBest').textContent = best;
     updateMusicBtn();
+    updateThemes();
     $('overModal').classList.add('hidden');
     $('startModal').classList.remove('hidden');
     const c = $('startStrip');
@@ -1196,7 +1361,10 @@
   }
 
   function startPlaying(fresh) {
+    // On a slow connection the photos may still be loading; drawn faces stand in until they arrive.
+    if (!faces.length) { resolveFaces(); buildSprites(); }
     if (fresh) newGame();
+    if (document.activeElement) document.activeElement.blur();
     $('startModal').classList.add('hidden');
     paused = false;
     lastT = performance.now();
@@ -1306,6 +1474,44 @@
   setInterval(save, 3000);
   window.addEventListener('resize', resize);
 
+  const isUnlocked = (th) => maxSeen >= th.tier && goldens >= (th.goldens || 0);
+
+  function setTheme(next) {
+    theme = next;
+    localStorage.setItem('mm.theme', theme.id);
+    document.body.dataset.theme = theme.id;
+    $('scene').style.backgroundImage = theme.glass ? `url("themes/${theme.id}.webp")` : '';
+  }
+
+  function updateThemes(note) {
+    $('themeName').textContent = note || `Theme: ${theme.name}`;
+    $('themes').replaceChildren(...THEMES.map((th) => {
+      const btn = document.createElement('button');
+      const open = isUnlocked(th);
+      const goal = th.goldens ? `${th.goldens} Golden Yous (${Math.min(goldens, th.goldens)}/${th.goldens})` : `a ${TIERS[th.tier].name}`;
+      const how = `Make ${goal} to unlock ${th.name}`;
+      btn.className = 'theme' + (th === theme ? ' on' : '') + (open ? '' : ' locked');
+      btn.setAttribute('aria-label', open ? th.name : how);
+      if (th.glass) btn.style.backgroundImage = `url("themes/${th.id}-thumb.webp")`;
+      btn.addEventListener('click', () => {
+        if (open) setTheme(th);
+        updateThemes(open ? '' : how);
+      });
+      return btn;
+    }));
+  }
+
+  function updateArtBtn() {
+    $('artBtn').textContent = cartoon ? '🎨 Art mode: Cartoon' : '📸 Art mode: Real';
+  }
+  $('artBtn').addEventListener('click', () => {
+    cartoon = !cartoon;
+    localStorage.setItem('mm.artMode', cartoon ? 'cartoon' : 'real');
+    updateArtBtn();
+    resolveFaces();
+    buildSprites();
+  });
+
   function updateUprightBtn() {
     $('uprightBtn').textContent = upright ? '🙂 Faces: upright' : '🙃 Faces: rolling';
   }
@@ -1315,19 +1521,44 @@
     updateUprightBtn();
   });
 
+  function updateHapticBtn() {
+    $('hapticBtn').textContent = haptics ? '📳 Vibration: on' : '📴 Vibration: off';
+  }
+  $('hapticBtn').classList.toggle('hidden', !navigator.vibrate);
+  $('hapticBtn').addEventListener('click', () => {
+    haptics = !haptics;
+    localStorage.setItem('mm.haptics', haptics ? '1' : '0');
+    updateHapticBtn();
+    buzz(30);
+  });
+
+  function updateMotionBtn() {
+    $('motionBtn').textContent = calm ? '🍃 Effects: gentle' : '✨ Effects: full';
+    document.body.classList.toggle('calm', calm);
+  }
+  $('motionBtn').addEventListener('click', () => {
+    calm = !calm;
+    localStorage.setItem('mm.motion', calm ? 'reduced' : 'full');
+    updateMotionBtn();
+  });
+
   // ---------- boot ----------
 
   updateSoundBtn();
+  setTheme(THEMES.find((th) => th.id === localStorage.getItem('mm.theme') && isUnlocked(th)) || THEMES[0]);
+  updateArtBtn();
   updateUprightBtn();
+  updateHapticBtn();
+  updateMotionBtn();
   resize();
   if (!restore()) {
     held = randTier();
     nextTier = randTier();
   }
   updateHud();
-  updateShakeBtn();
-  initFaces().then(showStart);
+  updateTools();
   showStart();
+  initFaces();
   requestAnimationFrame(frame);
 
   window.__mergeMe = {
@@ -1336,6 +1567,8 @@
     play: () => startPlaying(false),
     shareImage: () => buildShareFile(),
     get shakes() { return shakes; }, useShake,
+    get powers() { return { bomb: powers[BOMB], rainbow: powers[RAINBOW] }; }, get hold() { return hold; },
+    bomb: () => arm(BOMB), rainbow: () => arm(RAINBOW), swapHold, undo,
     get held() { return held; }, get landing() { return findLanding(); }, get next() { return nextTier; },
     fastForward(seconds) {
       for (let i = 0; i < seconds / SUB && !over; i++) { now += SUB; step(SUB); checkDanger(SUB); }
