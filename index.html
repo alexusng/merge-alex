@@ -12,7 +12,7 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icons/icon-192.png">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
-  <link rel="stylesheet" href="style.css?v=30">
+  <link rel="stylesheet" href="style.css?v=31">
 </head>
 <body>
   <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -33,6 +33,14 @@
     <symbol id="i-spark" viewBox="0 0 24 24"><path d="M11 4l1.8 5.2L18 11l-5.2 1.8L11 18l-1.8-5.2L4 11l5.2-1.8zM18.5 16v4M16.5 18h4"/></symbol>
     <symbol id="i-face" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M9 10v.5M15 10v.5M8.5 14.5a4.5 4.5 0 0 0 7 0"/></symbol>
     <symbol id="i-art" viewBox="0 0 24 24"><path d="M12 3.5a8.5 8.5 0 1 0 0 17c1.6 0 2-1 1.5-2.2-.6-1.500.3-2.800 1.900-2.800H18a2.800 2.800 0 0 0 2.500-3C20.300 7.400 16.600 3.500 12 3.500zM8 11v.1M11 7.700v.1M15.300 8.700v.1"/></symbol>
+    <symbol id="i-crown" viewBox="0 0 24 24"><path d="M4.500 18.500L3 7.500l5 4 4-7 4 7 5-4-1.500 11z"/></symbol>
+    <symbol id="i-merge" viewBox="0 0 24 24"><circle cx="6.500" cy="6" r="2.500"/><circle cx="17.500" cy="6" r="2.500"/><circle cx="12" cy="18" r="2.500"/><path d="M6.500 8.500c0 4 5.500 3 5.500 7M17.500 8.500c0 4-5.500 3-5.500 7"/></symbol>
+    <symbol id="i-bolt" viewBox="0 0 24 24"><path d="M13.500 3L5 13.500h6L10 21l9-11h-6.500z"/></symbol>
+    <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.500"/><path d="M12 7v5l3 2"/></symbol>
+    <symbol id="i-down" viewBox="0 0 24 24"><path d="M12 4v15M6 13l6 6 6-6"/></symbol>
+    <symbol id="i-flame" viewBox="0 0 24 24"><path d="M12 3c1 4 6 5.500 6 11a6 6 0 0 1-12 0c0-2.500 1-4 2.500-5.500.5 2 1.500 2.500 2 2.500C11 8.500 10.500 5.500 12 3z"/></symbol>
+    <symbol id="i-target" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.500"/><circle cx="12" cy="12" r="4"/><path d="M12 12v.1M12 1.500v4M12 18.500v4M1.500 12h4M18.500 12h4"/></symbol>
+    <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5.5v13l10.500-6.500z"/></symbol>
     <symbol id="i-share" viewBox="0 0 24 24"><path d="M12 15V4M8 7.500L12 3.500l4 4M6 11.500v6a2.500 2.500 0 0 0 2.500 2.500h7a2.500 2.500 0 0 0 2.500-2.500v-6"/></symbol>
   </svg>
   <div id="app">
@@ -73,9 +81,12 @@
   <div id="startModal" class="modal">
     <div class="card start">
       <h1 class="title">Merge Me</h1>
-      <p class="hint">Drop fruit into the jar. Two of the same merge into a bigger one, with a new face. Don't let the pile cross the line.</p>
+      <p id="challengeLine" class="hint hidden"><span>🎯 A friend dares you to beat <b id="challengeScore"></b> with the same fruit</span><button id="challengeClose" aria-label="Dismiss the challenge">✕</button></p>
+      <p id="intro" class="hint">Drop fruit into the jar. Two of the same merge into a bigger one, with a new face. Don't let the pile cross the line.</p>
       <canvas id="startStrip" class="startStrip"></canvas>
-      <p class="bestLine">Best <b id="startBest">0</b></p>
+      <div class="bestLine"><span>Best <b id="startBest">0</b></span>
+        <span id="goldLine" role="img" aria-label="Golden Yous made"><svg class="icon" aria-hidden="true"><use href="#i-crown"/></svg><b></b></span>
+        <button id="chainLine" aria-label="Watch your longest chain"><span>Longest chain <b id="startChain">0</b></span><svg class="icon" aria-hidden="true"><use href="#i-play"/></svg></button></div>
       <button id="continueBtn" class="primary hidden">Continue</button>
       <button id="playBtn" class="primary">Play</button>
       <div id="themes"></div>
@@ -113,27 +124,50 @@
       </div>
       <div aria-live="polite"><h3 id="fruitName"></h3><p id="fruitInfo"></p></div>
       <div id="fruitGrid"></div>
-      <button id="collectionDone" class="primary wide">Done</button>
+      <div class="row"><button id="awardsBtn"><svg class="icon" aria-hidden="true"><use href="#i-trophy"/></svg><span>Achievements</span></button><button id="collectionDone" class="primary">Done</button></div>
     </div>
   </div>
 
   <div id="overModal" class="modal hidden">
-    <div class="card">
-      <h2>Game over</h2>
+    <div class="card over">
+      <h2><svg class="icon" aria-hidden="true"><use href="#i-trophy"/></svg><span id="overTitle">Game over</span></h2>
       <p class="big" id="finalScore">0</p>
       <p id="finalBest"></p>
+      <p id="finalChallenge"></p>
+      <div id="stats">
+        <div><canvas id="overFruit"></canvas><span>Biggest fruit<b id="statFruit"></b></span></div>
+        <div><svg class="icon" aria-hidden="true"><use href="#i-merge"/></svg><span>Total merges<b id="statMerges"></b></span></div>
+        <div><svg class="icon" aria-hidden="true"><use href="#i-bolt"/></svg><span>Longest chain<b id="statChain"></b></span></div>
+        <div><svg class="icon" aria-hidden="true"><use href="#i-clock"/></svg><span>Time played<b id="statTime"></b></span></div>
+        <div><svg class="icon" aria-hidden="true"><use href="#i-down"/></svg><span>Fruit dropped<b id="statDrops"></b></span></div>
+        <div><svg class="icon" aria-hidden="true"><use href="#i-flame"/></svg><span>Close calls<b id="statCalls"></b></span></div>
+      </div>
+      <div id="overAwardBox"><h3>Achievement unlocked</h3><div id="overAwards"></div></div>
+      <button id="overUndoBtn" class="primary wide"><svg class="icon" aria-hidden="true"><use href="#i-undo"/></svg><span>Undo last drop and play on</span></button>
+      <button id="againBtn" class="primary wide">Play again</button>
       <div class="row">
         <button id="shareBtn"><svg class="icon" aria-hidden="true"><use href="#i-share"/></svg><span>Share</span></button>
-        <button id="againBtn" class="primary">Play again</button>
+        <button id="challengeBtn"><svg class="icon" aria-hidden="true"><use href="#i-target"/></svg><span>Challenge</span></button>
       </div>
-      <div class="row small"><button id="overMenuBtn">Menu</button></div>
+      <div class="row small"><button id="overMenuBtn">Menu</button><button id="pileBtn">View pile</button><button id="overReplayBtn">Best chain</button></div>
     </div>
   </div>
 
-  <script src="music.js?v=30"></script>
+  <div id="awardsModal" class="modal hidden">
+    <div class="card">
+      <h2>Achievements</h2>
+      <p id="awardCount"></p>
+      <div id="awardList"></div>
+      <button id="awardsDone" class="primary wide">Done</button>
+    </div>
+  </div>
 
-  <script src="art.js?v=30"></script>
-  <script src="game.js?v=30"></script>
+  <button id="replayView" class="hidden"><span id="replayBar"><b id="replayTitle"></b><small id="replayHint"></small></span></button>
+
+  <script src="music.js?v=31"></script>
+
+  <script src="art.js?v=31"></script>
+  <script src="game.js?v=31"></script>
   <script>
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));

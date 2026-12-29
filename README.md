@@ -13,13 +13,20 @@ A fruit merge game with your face on every fruit. Drop fruit, match two of the s
 - **Fruit evolution (bottom bar):** shows which fruit you have discovered. Tap any of them to open the collection and see its face up close.
 - **Bomb:** making a Peach earns one. It clears small fruit inside the circle shown while you aim.
 - **Rainbow:** making a Coconut earns one. It upgrades any fruit it touches.
-- **Undo:** take back your last drop, once per game.
+- **Chain reactions:** one drop that sets off several merges. The 2nd merge scores double, the 3rd triple, up to ×5, and each rings a higher note. Quick separate drops don't count together. From 4 merges on, your longest chain is kept as a replay: watch it from the menu or the game over screen.
+- **Golden You:** the final fruit, with a glow, a living crown and its own celebration. The menu counts every one you have ever made.
+- **Golden Supernova:** merge two Golden Yous for 1,000 bonus points and a shockwave that clears the small fruit in the jar. It also earns the last badge in the collection.
+- **Music:** written by the game as you play. It starts as a soft tune, gains layers as your fruit grow, tightens when the jar is nearly full, and has its own theme for the Golden You. Merges play notes from the chord you're hearing.
+- **Danger:** when the pile stays over the line, a 2.5 second countdown starts and any Shake or Undo you have lights up. Get back under in time for a CLOSE CALL!
+- **Undo:** take back your last drop, once per game. If you haven't used it, it also works from the game over screen, and it survives closing the app. Undo rewinds scores, counts and records, but anything you unlocked stays unlocked.
+- **Results:** the game over screen sums up your game, shows any achievement you unlocked and lets you look at the final pile. **Challenge** sends a link for a friend to beat your score with the same fruit in the same order.
+- **Achievements:** six to earn. See them from the fruit collection.
 - **Themes:** making a Coconut, a Pineapple, a Golden You, and three Golden Yous in total each unlock a new background and jar. Pick one in the menu.
 - **Menu (☰):** continue or start a new game, pick a theme, and switch the art mode between **Real** (photos) and **Cartoon** (drawings).
 - **Settings (gear):** sound, music, vibration, full or gentle effects, and whether faces roll with the fruit or stay upright.
 - **Keyboard:** ← → (or A D) aim, Space drops, Esc pauses, Enter starts or continues.
 
-Your best score, unlocked fruit and current game are saved on the device.
+Your best score, longest chain, unlocked fruit and current game are saved on the device.
 
 ## Install on your phone
 

@@ -146,6 +146,14 @@ header {
 .tool.on { background: rgba(255, 138, 61, 0.35); box-shadow: inset 0 0 0 2px #ffb27a; }
 .tool:active { transform: scale(0.94); }
 
+/* While the jar is overflowing, the tools that can save the game stand out. */
+#tools.alarm .tool { opacity: 0.45; }
+#tools.alarm :is(#shakeBtn.ready, #undoBtn:not(.empty)) {
+  opacity: 1; background: #7a2233; box-shadow: inset 0 0 0 2px #ff8a7a;
+  animation: rescue 0.5s ease-in-out infinite alternate;
+}
+@keyframes rescue { to { background: #b8324a; box-shadow: inset 0 0 0 2px #ffd0c4; } }
+
 #shakeBtn { flex: 2.5; align-items: stretch; gap: 6px; padding: 0 10px; }
 .shakeRow { display: flex; align-items: center; gap: 5px; white-space: nowrap; }
 .shakeRow .icon { width: 19px; height: 19px; margin: 0; }
@@ -205,6 +213,7 @@ footer { flex: none; margin-top: 8px; }
 #fruitGrid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; margin-bottom: 12px; }
 #fruitGrid button { height: 46px; padding: 0; min-width: 0; display: grid; place-items: center; background: rgba(255, 255, 255, 0.07); }
 #fruitGrid button.on { box-shadow: inset 0 0 0 2px #ffb27a; background: rgba(255, 138, 61, 0.25); }
+#fruitGrid button.unearned { filter: grayscale(1); opacity: 0.5; }
 #fruitGrid canvas { width: min(44px, 100%); height: auto; }
 
 .modal {
@@ -277,7 +286,69 @@ body.calm * { animation: none !important; transition: none !important; }
   filter: drop-shadow(0 3px 0 #2b1d3a);
 }
 .startStrip { width: 100%; height: 44px; display: block; cursor: pointer; margin: 6px 0 4px; }
-.bestLine { margin: 6px 0 12px; opacity: 0.85; }
+.bestLine { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 4px 14px; margin: 6px 0 12px; }
+.card #chainLine { flex: none; display: flex; align-items: center; gap: 5px; padding: 3px 9px 3px 12px; }
+.card #chainLine:disabled { padding: 0; background: none; opacity: 1; }
+#goldLine { display: flex; align-items: center; gap: 5px; }
+#goldLine .icon { width: 20px; height: 20px; color: #ffd23f; fill: currentColor; }
+#chainLine .icon { width: 16px; height: 16px; color: var(--gold); fill: currentColor; }
+#chainLine:disabled .icon { display: none; }
+#overUndoBtn { display: flex; align-items: center; justify-content: center; gap: 8px; margin-bottom: 8px; }
+/* The results: the final pile stays in view behind them. */
+#overModal { background: rgba(20, 10, 30, 0.5); backdrop-filter: none; -webkit-backdrop-filter: none; }
+.over { padding: 16px 18px; background: rgba(48, 37, 63, 0.95); }
+.over h2 { display: flex; align-items: center; justify-content: center; gap: 8px; margin: 0; }
+.over h2 .icon { display: none; width: 24px; height: 24px; }
+.won .over h2 { color: var(--gold); }
+.won .over h2 .icon { display: block; }
+.over .big { margin: 0; line-height: 1.1; font-variant-numeric: tabular-nums; }
+#finalBest, #finalChallenge { margin: 2px 0; font-size: 14px; color: var(--muted); }
+.won #finalBest { color: #8df0b4; }
+#finalChallenge:empty { display: none; }
+#stats { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 10px 0; }
+#stats div { display: flex; align-items: center; gap: 9px; min-width: 0; padding: 6px 10px; border-radius: 12px; background: rgba(255, 255, 255, 0.07); text-align: left; }
+#stats .icon { width: 24px; height: 24px; margin: 0 5px; color: var(--gold); }
+#stats canvas { flex: none; width: 34px; height: 34px; }
+#stats span { min-width: 0; font-size: 11.5px; line-height: 15px; color: var(--muted); white-space: nowrap; }
+#stats b { display: block; font-size: 17px; line-height: 21px; color: #fff6ea; }
+#overAwardBox { margin-bottom: 10px; padding: 8px 12px; border-radius: 12px; background: rgba(255, 208, 138, 0.14); text-align: left; }
+#overAwardBox h3 { margin: 0 0 2px; font-size: 11px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--gold); }
+.award { display: flex; align-items: center; gap: 12px; padding: 4px 0; text-align: left; }
+.award i { font-style: normal; font-size: 22px; }
+.award b, .award small { display: block; }
+.award small { font-size: 13px; color: var(--muted); }
+.award.locked { opacity: 0.55; }
+.card #awardsBtn { flex: 1.7; white-space: nowrap; padding-inline: 6px; }
+@media (max-width: 360px) { #stats b { font-size: 15px; } #stats div { padding-inline: 6px; } .card #awardsBtn { font-size: 13px; } }
+#awardCount { margin: 0; font-size: 13px; color: var(--gold); }
+#awardList { margin: 10px 0 14px; }
+#awardList .award { padding: 8px 12px; margin-top: 6px; border-radius: 12px; background: rgba(255, 255, 255, 0.07); }
+.over .row.small button { padding-inline: 4px; }
+@media (max-height: 719px) {
+  .over { padding: 12px 14px; }
+  .over h2 { font-size: 19px; }
+  .over .big { font-size: 36px; }
+  #stats { margin: 7px 0; gap: 5px; }
+  #stats div { padding: 3px 8px; gap: 6px; }
+  .over button { padding-block: 9px; }
+  .over .row { margin-top: 6px; }
+}
+#challengeLine { display: flex; align-items: center; justify-content: center; gap: 8px; font-size: 15px; opacity: 1; color: #8df0b4; }
+.card #challengeClose { flex: none; padding: 4px 9px; font-size: 13px; }
+
+/* Covers the whole screen while a replay plays, so a tap anywhere closes it. */
+#replayView {
+  position: fixed; inset: 0; z-index: 10; padding: 0;
+  border: none; background: none; color: inherit; font: inherit; cursor: pointer;
+}
+/* Hides the header, down to the top of the jar's scene. */
+#replayBar {
+  position: absolute; inset: 0 0 auto; padding-top: env(safe-area-inset-top);
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+  background: #1e162a;
+}
+#replayTitle { font-size: 20px; font-weight: 800; color: var(--gold); }
+#replayBar small { font-size: 14px; color: var(--muted); }
 .bestLine b { font-size: 20px; }
 .start > .primary { width: 100%; padding: 14px; font-size: 18px; margin-top: 4px; }
 .start > #playBtn:not(.primary) { width: 100%; margin-top: 8px; }

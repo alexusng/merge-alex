@@ -1,4 +1,4 @@
-const CACHE = 'merge-me-v30';
+const CACHE = 'merge-me-v31';
 const SHELL = [
   './', './index.html', './style.css', './game.js', './music.js', './art.js',
 ];
@@ -6,7 +6,7 @@ const SHELL = [
 const EXTRAS = [
   './manifest.webmanifest', './face.jpg',
   './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png',
-  ...['orchard', 'reef', 'snow', 'cosmic'].map((t) => `./themes/${t}-thumb.webp`),
+  ...['orchard', 'reef', 'snow', 'cosmic'].flatMap((t) => [`./themes/${t}.webp`, `./themes/${t}-thumb.webp`]),
   ...Array.from({ length: 11 }, (_, i) => [`./faces/${i + 1}.jpg`, `./cartoons/${i + 1}.svg`]).flat(),
 ];
 
