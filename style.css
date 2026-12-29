@@ -203,7 +203,7 @@ footer { flex: none; margin-top: 8px; }
   .evoHead { display: none; }
 }
 
-#collectionCount { margin: 0; font-size: 13px; color: var(--gold); }
+#collectionCount, #awardCount { margin: 0; font-size: 13px; color: var(--gold); }
 .bigRow { display: flex; align-items: center; justify-content: space-between; }
 #bigFruit { width: min(230px, calc(100% - 84px)); height: auto; aspect-ratio: 1; margin: -6px 0 -8px; }
 .card .round { flex: none; width: 40px; height: 40px; padding: 0; border-radius: 50%; display: grid; place-items: center; }
@@ -320,7 +320,6 @@ body.calm * { animation: none !important; transition: none !important; }
 .award.locked { opacity: 0.55; }
 .card #awardsBtn { flex: 1.7; white-space: nowrap; padding-inline: 6px; }
 @media (max-width: 360px) { #stats b { font-size: 15px; } #stats div { padding-inline: 6px; } .card #awardsBtn { font-size: 13px; } }
-#awardCount { margin: 0; font-size: 13px; color: var(--gold); }
 #awardList { margin: 10px 0 14px; }
 #awardList .award { padding: 8px 12px; margin-top: 6px; border-radius: 12px; background: rgba(255, 255, 255, 0.07); }
 .over .row.small button { padding-inline: 4px; }

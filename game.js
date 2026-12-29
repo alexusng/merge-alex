@@ -118,7 +118,7 @@
     { title: 'Triple Merge!', color: '#ffe08a', size: 29 },
     { title: 'MEGA MERGE!', color: '#ffc531', size: 34 },
     { title: 'LEGENDARY CHAIN!', color: '#ff9a5c', size: 36 },
-    { title: 'UNREAL CHAIN!', color: '#ffffff', size: 40 },
+    { title: 'UNREAL CHAIN!', size: 40 },  // coloured by levelColor
   ];
   const chainLevel = (n) => CHAIN_LEVELS[Math.min(n, CHAIN_LEVELS.length - 1)];
   const COUNT_WORDS = ['Zero', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten'];
@@ -182,7 +182,7 @@
   let powers = { [BOMB]: 0, [RAINBOW]: 0 };
   let stash = null;                      // the fruit set aside while a power is in hand
   let hold = null, holdUsed = false;     // the hold slot allows one swap per drop
-  let undosLeft = UNDOS, lastDrop = null;
+  let undosLeft = UNDOS, lastDrop = null;  // lastDrop is only kept while an undo is left
   let bag = [];
   let seed = 1, dice = 1;                // which order the fruit come in, and how far along it this game is
   let newBest = false;                   // this game has beaten the old best
@@ -563,31 +563,30 @@
     g.fillText(mark, 115, 126);
   }
 
+  // A button for one page of the collection: a small picture, or a mark while there is nothing to show.
+  function gridTile(page, label, mark, draw) {
+    const btn = document.createElement('button');
+    btn.setAttribute('aria-label', label);
+    if (draw) {
+      const cv = document.createElement('canvas');
+      draw(sizeCanvas(cv, 44));
+      btn.append(cv);
+    } else btn.textContent = mark;
+    btn.addEventListener('click', () => showFruit(page));
+    return btn;
+  }
+
   function openCollection(i) {
     openPanel('collectionModal');
     $('collectionCount').textContent = foundText();
     $('awardsBtn').querySelector('span').textContent = `Achievements ${earned.length}/${ACHIEVEMENTS.length}`;
-    $('fruitGrid').replaceChildren(...TIERS.map((t, n) => {
-      const btn = document.createElement('button'), known = n <= maxSeen;
-      btn.setAttribute('aria-label', known ? t.name : 'Not discovered yet');
-      if (known) {
-        const cv = document.createElement('canvas');
-        blit(sizeCanvas(cv, 44), n, 22, 24, 15, 0);
-        btn.append(cv);
-      } else btn.textContent = '?';
-      btn.addEventListener('click', () => showFruit(n));
-      return btn;
-    }));
-    const star = document.createElement('button'), hasNova = earned.includes('nova');
-    star.setAttribute('aria-label', hasNova ? 'Golden Supernova' : 'Achievement, not earned yet');
-    if (hasNova) {
-      const cv = document.createElement('canvas');
-      drawNova(sizeCanvas(cv, 44), 22, 22, 20);
-      star.append(cv);
-    } else star.textContent = '🏆';
+    const hasNova = earned.includes('nova');
+    const star = gridTile(NOVA_PAGE, hasNova ? 'Golden Supernova' : 'Achievement, not earned yet', '🏆', hasNova && ((g) => drawNova(g, 22, 22, 20)));
     star.classList.toggle('unearned', !hasNova);
-    star.addEventListener('click', () => showFruit(NOVA_PAGE));
-    $('fruitGrid').append(star);
+    $('fruitGrid').replaceChildren(...TIERS.map((t, n) => {
+      const known = n <= maxSeen;
+      return gridTile(n, known ? t.name : 'Not discovered yet', '?', known && ((g) => blit(g, n, 22, 24, 15, 0)));
+    }), star);
     showFruit(i);
   }
 
@@ -744,7 +743,7 @@
     const record = c.n > bestChain;
     if (record) {
       bestChain = c.n;
-      localStorage.setItem('mm.chain', String(bestChain));
+      saveRecords();
     }
     if (c.n >= REPLAY_FROM && (!replay || c.n > replay.n || (c.n === replay.n && c.points > replay.points))) keepReplay(c);
     showBanner(c, record && c.n >= RECORD_FROM);
@@ -781,6 +780,23 @@
 
   const bombClears = (o) => o.tier <= BOMB_MAX_TIER || isSpecial(o.tier);
 
+  function shove(o, dx, dy, d, push) {
+    o.px -= (dx / d) * push;
+    o.py -= (dy / d) * push;
+  }
+
+  // What a blast at (dx, dy) from a fruit does to it: destroyed, or pushed away. Returns the points it was worth.
+  function blastFruit(o, dx, dy, d, destroy, power, reach) {
+    if (destroy) {
+      o.dead = true;
+      burst(o.x, o.y, KINDS[o.tier], 12);
+      return isSpecial(o.tier) ? 0 : POINTS[o.tier] * 2;
+    }
+    shove(o, dx, dy, d, power * Math.max(0.3, 1 - d / reach));
+    o.sqv += 4;
+    return 0;
+  }
+
   function explode(bomb) {
     bomb.dead = true;
     let gained = 0;
@@ -789,17 +805,8 @@
       const dx = o.x - bomb.x, dy = o.y - bomb.y;
       const d = Math.hypot(dx, dy) || 0.001;
       if (d - o.r > BOMB_RADIUS) continue;
-      if (bombClears(o)) {
-        o.dead = true;
-        if (!isSpecial(o.tier)) gained += POINTS[o.tier] * 2;
-        burst(o.x, o.y, KINDS[o.tier], 12);
-      } else {
-        const push = 3 * Math.max(0.3, 1 - d / (BOMB_RADIUS + o.r));
-        o.px -= (dx / d) * push;
-        o.py -= (dy / d) * push;
-        o.sqv += 4;
-        touch(bomb, o);
-      }
+      gained += blastFruit(o, dx, dy, d, bombClears(o), 3, BOMB_RADIUS + o.r);
+      if (!o.dead) touch(bomb, o);
     }
     dangerGraceUntil = Math.max(dangerGraceUntil, now + 1.5);
     mergeLog.push({ at: now, chain: null, n: 0, tier: BOMB, x: bomb.x, y: bomb.y, points: gained });
@@ -809,7 +816,7 @@
 
   function showBlast(x, y, points) {
     burst(x, y, { r: KINDS[BOMB].r, light: '#ffd23f', color: '#ff7a1a' }, 50);
-    popups.push({ x, y: y - 20, text: 'BOOM!', life: 1.2, big: true });
+    popups.push({ x, y: y - 20, text: 'BOOM!', life: 1.2, size: 28, color: '#ffb27a' });
     if (points) popups.push({ x, y: y + 10, text: '+' + points, life: 0.9 });
     shake = Math.max(shake, 16);
     flash = 1;
@@ -839,8 +846,7 @@
       const reach = nb.tr + o.r + 24;
       if (d >= reach) continue;
       const push = Math.min(MAX_POP, (MERGE_POP + MERGE_POP_PER_TIER * t) * (1 - d / reach));
-      o.px -= (dx / d) * push;
-      o.py -= (dy / d) * push;
+      shove(o, dx, dy, d, push);
       o.chain = newer(chain, liveChain(o));
     }
     if (t === LAST) nb.angle = 0;  // arrives with its crown on top
@@ -853,7 +859,7 @@
     if (t === RAINBOW_FROM) earn(RAINBOW, '🌈 Rainbow earned!');
     if (t === LAST) {
       goldens++;
-      localStorage.setItem('mm.goldens', String(goldens));
+      saveRecords();
       const won = unlockThemes().find((th) => th.goldens);
       announce(goldens === 1 ? 'Your very first' : `Your ${ordinal(goldens)} of all time`, 3, { size: 19, color: '#fff6ea' });
       if (won) announce(`🎨 New theme: ${won.name}`, 3, { size: 19 });
@@ -873,7 +879,7 @@
   // Two Golden Yous together: a shockwave rolls through the jar, clearing small fruit and pushing the rest aside.
   function startNova(chain, x, y) {
     supernovas++;
-    localStorage.setItem('mm.supernovas', String(supernovas));
+    saveRecords();
     announce(`+${NOVA_BONUS} bonus`, 3.2, { size: 24, color: '#fff6ea' });
     announce(supernovas === 1 ? '🏆 Achievement unlocked' : `Your ${ordinal(supernovas)} of all time`, 3.2, { size: 19 });
     nova = { chain, x, y, r: TIERS[LAST].r, passed: new Set() };
@@ -889,18 +895,9 @@
       const dx = o.x - nova.x, dy = o.y - nova.y, d = Math.hypot(dx, dy) || 0.001;
       if (d > nova.r) continue;
       nova.passed.add(o);
-      if (o.tier <= BOMB_MAX_TIER) {
-        o.dead = true;
-        gained += POINTS[o.tier] * 2;
-        burst(o.x, o.y, KINDS[o.tier], 12);
-        sparkle(o.x, o.y, 8, GOLD, 'star');
-        continue;
-      }
-      const push = 3.5 * Math.max(0.3, 1 - d / NOVA_REACH);
-      o.px -= (dx / d) * push;
-      o.py -= (dy / d) * push;
-      o.sqv += 4;
-      o.chain = newer(nova.chain, liveChain(o));
+      gained += blastFruit(o, dx, dy, d, o.tier <= BOMB_MAX_TIER, 3.5, NOVA_REACH);
+      if (o.dead) sparkle(o.x, o.y, 8, GOLD, 'star');
+      else o.chain = newer(nova.chain, liveChain(o));
     }
     balls = balls.filter((o) => !o.dead);
     if (gained) addScore(gained);
@@ -992,7 +989,7 @@
     if (score > best) {
       best = score;
       newBest = true;
-      localStorage.setItem('mm.best', String(best));
+      saveRecords();
     }
     if (inChallenge() && score > challenge.score) {
       challengeWon = challenge.score;
@@ -1041,7 +1038,7 @@
     };
     badge('bombBtn', powers[BOMB], stash !== null && held === BOMB);
     badge('rainbowBtn', powers[RAINBOW], stash !== null && held === RAINBOW);
-    badge('undoBtn', undosLeft && lastDrop ? 1 : 0);
+    badge('undoBtn', lastDrop ? 1 : 0);
     $('holdBtn').classList.toggle('empty', holdUsed);
     $('holdBtn').classList.toggle('full', hold !== null);
     const from = Math.max(0, nextShakeAt - SHAKE_EVERY);
@@ -1091,6 +1088,16 @@
     };
   }
 
+  // Puts a snapshot, or a game read back from storage, in play.
+  function load(game) {
+    ({ score, newBest, held, nextTier, stash, hold, holdUsed, shakes, nextShakeAt, gameMax, gameChain, challengeWon, stats, dice, bag, powers, balls } = game);
+  }
+
+  // Undo puts these back too, so they are saved together.
+  function saveRecords() {
+    for (const [key, value] of Object.entries({ best, goldens, supernovas, chain: bestChain })) localStorage.setItem('mm.' + key, String(value));
+  }
+
   // Takes back the last drop and everything it caused. Unlocks stay.
   function undo() {
     if (busy()) return;
@@ -1101,7 +1108,7 @@
 
   // The unused undo also works once the game is lost. The grace gives time to look before the countdown can start again.
   function undoGameOver() {
-    if (!over || !undosLeft || !lastDrop) return;
+    if (!over || !lastDrop) return;
     over = false;
     $('overModal').classList.add('hidden');
     dropFocus();
@@ -1110,12 +1117,10 @@
   }
 
   function takeBack() {
-    ({ score, best, newBest, goldens, supernovas, held, nextTier, stash, hold, holdUsed, shakes, nextShakeAt, gameMax, gameChain, bestChain, challengeWon, stats, dice, bag, powers, balls } = lastDrop);
+    load(lastDrop);
+    ({ best, goldens, supernovas, bestChain } = lastDrop);
+    saveRecords();
     if (challenge !== lastDrop.challenge) setChallenge(lastDrop.challenge);
-    localStorage.setItem('mm.best', String(best));
-    localStorage.setItem('mm.goldens', String(goldens));
-    localStorage.setItem('mm.supernovas', String(supernovas));
-    localStorage.setItem('mm.chain', String(bestChain));
     if (replay !== lastDrop.replay) storeReplay(lastDrop.replay);
     clearChains();
     lastDrop = null;
@@ -1144,7 +1149,8 @@
     }
     shake = Math.max(shake, 12);
     dangerGraceUntil = now + 2.5;
-    if (soundOn && audio) { tone(90, 0, 0.4, 'triangle', 0.35); tone(60, 0.05, 0.5, 'sine', 0.3); }
+    tone(90, 0, 0.4, 'triangle', 0.35);
+    tone(60, 0.05, 0.5, 'sine', 0.3);
     buzz(80);
   }
 
@@ -1160,10 +1166,14 @@
     updateSky();
   }
 
+  // How far this game has come, by its biggest fruit; moves the sky and the music on.
+  const STAGES = [5, 8, LAST];
+  const gameStage = () => STAGES.filter((t) => gameMax >= t).length;
+
   // The sky gets later in the day as this game's biggest fruit grows.
   let skyShown = -1;
   function updateSky() {
-    const layer = gameMax >= LAST ? 4 : gameMax >= 8 ? 3 : gameMax >= 5 ? 2 : 1;
+    const layer = gameStage() + 1;
     if (layer === skyShown) return;
     skyShown = layer;
     document.querySelectorAll('#sky i').forEach((el, i) => el.classList.toggle('on', i + 1 === layer));
@@ -1191,6 +1201,7 @@
   }
 
   function tone(freq, start, dur, type, vol) {
+    if (!soundOn || !audio) return;
     const t0 = audio.currentTime + start;
     const o = audio.createOscillator(), g = audio.createGain();
     o.type = type;
@@ -1226,35 +1237,34 @@
   }
 
   function fanfare(notes = [523, 659, 784, 1047]) {
-    if (!soundOn || !audio) return;
     notes.forEach((f, i) => tone(f, i * 0.11, i === notes.length - 1 ? 0.6 : 0.18, 'triangle', 0.2));
   }
 
+  // The same kind of note several times, gap seconds apart; no gap makes a chord.
+  const run = (notes, start, gap, dur, type, vol) => notes.forEach((f, i) => tone(f, start + i * gap, dur, type, vol));
+
   // A harp run up into a long, bright chord. Nothing else in the game sounds like it.
   function goldenSound() {
-    if (!soundOn || !audio) return;
-    [523, 587, 659, 784, 880, 1047, 1175, 1319, 1568, 1760, 2093].forEach((f, i) => tone(f, i * 0.05, 0.4, 'sine', 0.1));
-    [262, 392, 523, 659, 784, 1175].forEach((f) => tone(f, 0.55, 2.2, 'triangle', 0.08));
-    [2093, 2637, 3136, 2637, 3136].forEach((f, i) => tone(f, 0.7 + i * 0.16, 0.5, 'sine', 0.035));
+    run([523, 587, 659, 784, 880, 1047, 1175, 1319, 1568, 1760, 2093], 0, 0.05, 0.4, 'sine', 0.1);
+    run([262, 392, 523, 659, 784, 1175], 0.55, 0, 2.2, 'triangle', 0.08);
+    run([2093, 2637, 3136, 2637, 3136], 0.7, 0.16, 0.5, 'sine', 0.035);
   }
 
   // A new best score: a short tune with a bass under it.
   function victorySound() {
-    if (!soundOn || !audio) return;
     const beat = 0.15;
     [[67, 0], [72, 1], [76, 2], [79, 3], [76, 5], [79, 6], [84, 7]].forEach(([m, at], i) => tone(MergeMusic.hz(m), 0.2 + at * beat, i === 6 ? 1.4 : 0.3, 'triangle', 0.17));
     [[48, 0], [53, 3], [55, 5], [48, 7]].forEach(([m, at]) => tone(MergeMusic.hz(m), 0.2 + at * beat, at === 7 ? 1.4 : 0.4, 'triangle', 0.16));
-    [76, 79, 88].forEach((m) => tone(MergeMusic.hz(m), 0.2 + 7 * beat, 1.6, 'sine', 0.07));
+    run([76, 79, 88].map(MergeMusic.hz), 0.2 + 7 * beat, 0, 1.6, 'sine', 0.07);
   }
 
   // The blast, then three rising chords home to C.
   function supernovaSound() {
-    if (!soundOn || !audio) return;
     boom();
-    [65, 98, 131].forEach((f) => tone(f, 0, 2.6, 'triangle', 0.14));
+    run([65, 98, 131], 0, 0, 2.6, 'triangle', 0.14);
     const chords = [[349, 440, 523], [392, 494, 587, 784], [523, 659, 784, 1047, 1319, 1568]];
-    chords.forEach((c, i) => c.forEach((f) => tone(f, 0.3 + i * 0.35, i === 2 ? 2.4 : 0.45, 'triangle', 0.08)));
-    [1568, 2093, 2637, 3136, 4186].forEach((f, i) => tone(f, 1.1 + i * 0.09, 0.8, 'sine', 0.04));
+    chords.forEach((c, i) => run(c, 0.3 + i * 0.35, 0, i === 2 ? 2.4 : 0.45, 'triangle', 0.08));
+    run([1568, 2093, 2637, 3136, 4186], 1.1, 0.09, 0.8, 'sine', 0.04);
   }
 
   function sound(tier, big, n) {
@@ -1304,8 +1314,11 @@
     drawNext();
   }
 
+  // A fruit that has had time to settle and still reaches the danger line, or comes within margin px of it.
+  const nearLine = (b, margin = 0) => now - b.born > 1.2 && b.y - b.r < DANGER_Y + margin;
+
   function checkDanger(dt) {
-    const above = balls.some((b) => now - b.born > 1.2 && b.y - b.r < DANGER_Y);
+    const above = balls.some((b) => nearLine(b));
     const before = dangerTime;
     dangerTime = above && now >= dangerGraceUntil ? dangerTime + dt : Math.max(0, dangerTime - dt * 2);
     if (dangerTime > DANGER_LIMIT) { gameOver(); return; }
@@ -1340,7 +1353,6 @@
 
   function dangerTick() {
     buzz(25);
-    if (!soundOn || !audio) return;
     const urgency = dangerTime / DANGER_LIMIT;
     tone(70, 0, 0.14, 'sine', 0.35);
     tone(62, 0.16, 0.16, 'sine', 0.28);
@@ -1355,7 +1367,6 @@
     for (const x of [90, W / 2, W - 90]) sparkle(x, DANGER_Y + 20, 16, ['#8df0b4', '#ffffff', '#ffe08a'], 'star');
     rings.push({ x: W / 2, y: DANGER_Y + 140, r: 40, to: 240, color: '#8df0b4', life: 0.6 });
     buzz([20, 40, 60]);
-    if (!soundOn || !audio) return;
     // A breath out: two falling notes, then a bright lift.
     [[392, 0], [330, 0.1], [523, 0.24], [659, 0.32], [784, 0.4]].forEach(([f, t]) => tone(f, t, t > 0.3 ? 0.7 : 0.2, 'triangle', 0.16));
     tone(1568, 0.5, 0.6, 'sine', 0.05);
@@ -1368,7 +1379,7 @@
     endChains(true);
     checkAchievements(true);
     // If the app closes on the results screen, the unused undo is still there next time: the game continues from it.
-    if (undosLeft && lastDrop) store({ ...pack(lastDrop), undosLeft: 0, dangerTime: 0, grace: UNDO_GRACE });
+    if (lastDrop) store({ ...pack(lastDrop), undosLeft: 0, dangerTime: 0, grace: UNDO_GRACE });
     else localStorage.removeItem('mm.state');
     // Leave a clean picture of the final pile, for the share image and for looking at.
     popups = []; banner = null; glory = null;
@@ -1391,12 +1402,11 @@
   }
 
   function showResults() {
-    const gap = startBest === null ? 0 : score - startBest;
     $('overTitle').textContent = newBest ? 'New personal best!' : challengeWon ? 'Challenge beaten!' : 'Game over';
     $('overModal').classList.toggle('won', newBest || challengeWon > 0);
     $('finalScore').textContent = fmt(score);
     $('finalBest').textContent = !newBest ? `Best ${fmt(best)}${best > score ? ` · ${fmt(best - score)} short` : ' · you matched it!'}`
-      : startBest > 0 ? `+${fmt(gap)} above your previous best` : 'The score to beat from now on';
+      : startBest > 0 ? `+${fmt(score - startBest)} above your previous best` : 'The score to beat from now on';
     $('finalChallenge').textContent = challengeWon ? `🎯 You beat the ${fmt(challengeWon)} challenge` : inChallenge() ? `🎯 ${fmt(challenge.score - score + 1)} more to win the challenge` : '';
     blit(sizeCanvas($('overFruit'), 34), gameMax, 17, 18, 13, 0);
     $('statFruit').textContent = TIERS[gameMax].name;
@@ -1408,9 +1418,8 @@
     $('overAwards').replaceChildren(...ACHIEVEMENTS.filter((a) => gameEarned.includes(a.id)).map((a) => awardRow(a, true)));
     $('overAwardBox').classList.toggle('hidden', !gameEarned.length);
     $('overReplayBtn').classList.toggle('hidden', !replay);
-    const canUndo = undosLeft > 0 && lastDrop !== null;
-    $('overUndoBtn').classList.toggle('hidden', !canUndo);
-    $('againBtn').classList.toggle('primary', !canUndo);
+    $('overUndoBtn').classList.toggle('hidden', !lastDrop);
+    $('againBtn').classList.toggle('primary', !lastDrop);
     $('challengeBtn').querySelector('span').textContent = 'Challenge';
     $('overModal').classList.remove('hidden');
     $('overModal').querySelector('.card').scrollTop = 0;
@@ -1433,9 +1442,7 @@
   function openAwards() {
     $('awardCount').textContent = `${earned.length} / ${ACHIEVEMENTS.length} earned`;
     $('awardList').replaceChildren(...ACHIEVEMENTS.map((a) => awardRow(a, earned.includes(a.id))));
-    $('collectionModal').classList.add('hidden');
-    $('awardsModal').classList.remove('hidden');
-    panel = 'awardsModal';
+    openPanel('awardsModal');
   }
 
   // Sends a link that carries this score; opening it shows the friend what to beat.
@@ -1481,17 +1488,18 @@
   }
 
   // The parts of a game that a save and an undo step have in common, made small for storage.
-  function pack(s) {
+  function pack(game) {
     const round = (v, k) => Math.round(v * k) / k;
-    return {
-      score: s.score, newBest: s.newBest, held: s.held, nextTier: s.nextTier, stash: s.stash, hold: s.hold, holdUsed: s.holdUsed,
-      shakes: s.shakes, nextShakeAt: s.nextShakeAt, gameMax: s.gameMax, gameChain: s.gameChain, challengeWon: s.challengeWon,
-      stats: s.stats, dice: s.dice, bag: s.bag, bombs: s.powers[BOMB], rainbows: s.powers[RAINBOW],
-      balls: s.balls.map((b) => [
+    const packed = {
+      ...game, bombs: game.powers[BOMB], rainbows: game.powers[RAINBOW],
+      balls: game.balls.map((b) => [
         round(b.x, 100), round(b.y, 100), b.tier,
         round(b.x - b.px, 1e4), round(b.y - b.py, 1e4), round(b.angle % TAU, 100), round(Math.min(10, now - b.born), 100), round(b.r, 10),
       ]),
     };
+    // Records and the replay have storage of their own.
+    for (const key of ['powers', 'best', 'goldens', 'supernovas', 'bestChain', 'replay', 'challenge']) delete packed[key];
+    return packed;
   }
 
   const num = (v, d, lo, hi) => (Number.isFinite(v) ? clamp(v, lo, hi) : d);
@@ -1536,9 +1544,9 @@
 
   // The undo step also remembers the records it would bring back; the old replay only when the last drop replaced it.
   function packUndo() {
-    if (!undosLeft || !lastDrop) return null;
-    const { best: top, goldens: made, supernovas: novas, bestChain: chain, challenge: dare, replay: old } = lastDrop;
-    return { ...pack(lastDrop), best: top, goldens: made, supernovas: novas, bestChain: chain, dare: dare && challengeQuery(dare), ...(old === replay ? {} : { replay: old }) };
+    if (!lastDrop) return null;
+    const { best, goldens, supernovas, bestChain, challenge: dare } = lastDrop;
+    return { ...pack(lastDrop), best, goldens, supernovas, bestChain, dare: dare && challengeQuery(dare), ...(lastDrop.replay === replay ? {} : { replay: lastDrop.replay }) };
   }
 
   function unpackUndo(u) {
@@ -1557,7 +1565,7 @@
       if (!s || !Array.isArray(s.balls)) return false;
       const game = unpack(s);
       const undoStep = unpackUndo(s.undo);
-      ({ score, newBest, held, nextTier, stash, hold, holdUsed, shakes, nextShakeAt, gameMax, gameChain, challengeWon, stats, dice, bag, powers, balls } = game);
+      load(game);
       undosLeft = s.undosLeft === undefined ? UNDOS : clamp(s.undosLeft | 0, 0, UNDOS);
       lastDrop = undosLeft ? undoStep : null;
       if (Number.isInteger(s.seed)) seed = s.seed;
@@ -1647,11 +1655,10 @@
     ctx.globalAlpha = 1;
 
     ctx.textAlign = 'center';
-    ctx.font = 'bold 22px ui-rounded, system-ui, sans-serif';
     for (const p of popups) {
       ctx.globalAlpha = clamp(p.life / 0.9, 0, 1);
-      ctx.font = `bold ${p.size || (p.big ? 28 : 22)}px ui-rounded, system-ui, sans-serif`;
-      ctx.fillStyle = p.color || (p.big ? '#ffb27a' : '#fff6ea');
+      ctx.font = `bold ${p.size || 22}px ui-rounded, system-ui, sans-serif`;
+      ctx.fillStyle = p.color || '#fff6ea';
       ctx.strokeStyle = '#2b1d3a';
       ctx.lineWidth = 4;
       ctx.strokeText(p.text, p.x, p.y);
@@ -1709,12 +1716,16 @@
     g.beginPath(); g.arc(x, y, R, 0, TAU); g.fill();
     for (const [size, inner, color, turn] of [[1, 0.42, '#f5b518', 0], [0.76, 0.5, '#ffd23f', Math.PI / 12], [0.5, 0.6, '#fffbe0', 0]]) {
       g.fillStyle = color;
-      g.beginPath();
-      for (let i = 0; i < 24; i++) {
-        const a = turn + (i * TAU) / 24, r = R * size * (i % 2 ? inner : 1);
-        g.lineTo(x + Math.sin(a) * r, y - Math.cos(a) * r);
-      }
+      starPath(g, x, y, R * size, inner, 12, turn);
       g.fill();
+    }
+  }
+
+  function starPath(g, x, y, R, inner, points, turn = 0) {
+    g.beginPath();
+    for (let i = 0; i < points * 2; i++) {
+      const a = turn + (i * Math.PI) / points, r = i % 2 ? R * inner : R;
+      g.lineTo(x + Math.cos(a) * r, y + Math.sin(a) * r);
     }
   }
 
@@ -1726,14 +1737,19 @@
       ctx.scale(1, Math.cos(p.spin + p.life * 12));
       ctx.fillRect(-p.r * 0.7, -p.r * 0.45, p.r * 1.4, p.r * 0.9);
     } else {
-      ctx.beginPath();
-      for (let i = 0; i < 8; i++) {
-        const a = (i * Math.PI) / 4, r = i % 2 ? p.r * 0.3 : p.r;
-        ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
-      }
+      starPath(ctx, 0, 0, p.r, 0.3, 4);
       ctx.fill();
     }
     ctx.restore();
+  }
+
+  // Light rays all round the current origin.
+  function drawRays(count, halfWidth, length, colors) {
+    for (let i = 0; i < count; i++) {
+      ctx.rotate(TAU / count);
+      ctx.fillStyle = colors[i % colors.length];
+      ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(-halfWidth, -length); ctx.lineTo(halfWidth, -length); ctx.closePath(); ctx.fill();
+    }
   }
 
   // The rarest chains dim the jar and send light out from behind the merge.
@@ -1747,11 +1763,7 @@
     ctx.translate(glory.x, glory.y);
     ctx.rotate(glory.age * 0.5);
     ctx.globalAlpha = 0.3 * k;
-    for (let i = 0; i < 14; i++) {
-      ctx.rotate(TAU / 14);
-      ctx.fillStyle = glory.colors[i % glory.colors.length];
-      ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(-45, -700); ctx.lineTo(45, -700); ctx.closePath(); ctx.fill();
-    }
+    drawRays(14, 45, 700, glory.colors);
     ctx.restore();
   }
 
@@ -1832,7 +1844,7 @@
     const beat = calm ? 0 : Math.max(0, 1 - (dangerTime % 0.5) / 0.18);
     drawText('JAR ALMOST FULL!', y + 30, 20, '#ffd9d0');
     drawText(`${left.toFixed(1)}s`, y + 82, 46, red, 1, 1 + 0.15 * beat);
-    const help = [shakes > 0 && 'Shake', undosLeft && lastDrop && 'Undo'].filter(Boolean);
+    const help = [shakes > 0 && 'Shake', lastDrop && 'Undo'].filter(Boolean);
     drawText(help.length ? `Tap ${help.join(' or ')}!` : 'Merge something, quick!', y + 128, 15, '#fff6ea');
   }
 
@@ -1842,7 +1854,7 @@
     const d = (s.size * b.r) / (KINDS[b.tier].r * ppu);
     const q = clamp(b.sq, -0.3, 0.3);
     const ang = upright ? 0 : b.angle;
-    const overLine = warn > 0 && now - b.born > 1.2 && b.y - b.r < DANGER_Y;
+    const overLine = warn > 0 && nearLine(b);
     ctx.save();
     ctx.translate(b.x, b.y);
     ctx.scale(1 + q, 1 - q);
@@ -1948,12 +1960,8 @@
 
     ctx.translate(cx, cy);
     if (!calm) ctx.rotate(el * 0.6);
-    ctx.fillStyle = t.light;
     ctx.globalAlpha = 0.18;
-    for (let i = 0; i < 12; i++) {
-      ctx.rotate(TAU / 12);
-      ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(-24, -260); ctx.lineTo(24, -260); ctx.closePath(); ctx.fill();
-    }
+    drawRays(12, 24, 260, [t.light]);
     ctx.restore();
 
     const p = calm ? 1 : Math.min(1, el / 0.55);
@@ -2237,7 +2245,7 @@
         while (acc >= SUB) { step(SUB); acc -= SUB; }
         afterSteps(dt);
       }
-      const near = dangerTime > 0 || balls.some((b) => now - b.born > 1.2 && b.y - b.r < DANGER_Y + 90);
+      const near = dangerTime > 0 || balls.some((b) => nearLine(b, 90));
       lineAlpha = clamp(lineAlpha + (near ? dt * 3 : -dt * 1.5), LINE_ALPHA, 1);
       updateEffects(dt);
     }
@@ -2376,7 +2384,7 @@
   // The soundtrack grows with this game's biggest fruit and tightens as the pile nears the line.
   function steerMusic() {
     const playing = !over && !viewing;
-    const level = !playing ? 0 : gameMax >= LAST ? 3 : gameMax >= 8 ? 2 : gameMax >= 5 ? 1 : 0;
+    const level = playing ? gameStage() : 0;
     const tension = !playing || paused ? 0 : alarm ? 2 : lineAlpha > 0.95 ? 1 : 0;
     MergeMusic.set(level, tension);
   }
@@ -2391,8 +2399,9 @@
   // Settings and the collection open over the game or the menu, and close back to where they came from.
   let panel = null, panelFromMenu = false;
   function openPanel(id) {
+    if (panel) $(panel).classList.add('hidden');  // one panel leading to another keeps the way back
+    else panelFromMenu = paused;
     panel = id;
-    panelFromMenu = paused;
     pauseGame();
     $('startModal').classList.add('hidden');
     $(id).classList.remove('hidden');
@@ -2521,7 +2530,7 @@
     }
   });
   window.addEventListener('pagehide', save);
-  setInterval(save, 3000);
+  setInterval(() => { if (!paused) save(); }, 3000);  // pausing has already saved
   window.addEventListener('resize', resize);
   // iOS applies the notch and home bar padding after load without a window resize.
   new ResizeObserver(resize).observe(stage);
@@ -2614,8 +2623,9 @@
   updateMotionBtn();
   resize();
   loadReplay();
-  if (readChallenge(location.search)) {
-    setChallenge(readChallenge(location.search));
+  const dare = readChallenge(location.search);
+  if (dare) {
+    setChallenge(dare);
     history.replaceState(null, '', location.pathname);
   }
   seed = dice = newSeed();

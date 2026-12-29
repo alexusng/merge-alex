@@ -131,7 +131,7 @@ window.MergeMusic = (() => {
       // The shaker is all high notes, so it goes round the lowpass.
       buses.shaker = ctx.createGain();
       buses.shaker.connect(out);
-      tone.connect(out).connect(destination || ctx.destination);
+      tone.connect(out).connect(destination);
       if (!hiss || hiss.sampleRate !== ctx.sampleRate) {
         hiss = ctx.createBuffer(1, Math.ceil(ctx.sampleRate * 0.1), ctx.sampleRate);
         const data = hiss.getChannelData(0);

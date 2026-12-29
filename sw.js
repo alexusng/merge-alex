@@ -1,4 +1,4 @@
-const CACHE = 'merge-me-v31';
+const CACHE = 'merge-me-v32';
 const SHELL = [
   './', './index.html', './style.css', './game.js', './music.js', './art.js',
 ];
@@ -32,7 +32,9 @@ self.addEventListener('fetch', (e) => {
       .then((res) => {
         if (res.ok) {
           const copy = res.clone();
-          caches.open(CACHE).then((c) => c.put(e.request, copy));
+          // Challenge links differ only after the "?"; they all share one stored page.
+          const key = e.request.mode === 'navigate' ? e.request.url.split('?')[0] : e.request;
+          caches.open(CACHE).then((c) => c.put(key, copy));
         }
         return res;
       })
