@@ -10,6 +10,7 @@
   const SUB = 1 / 240;
   const ITER = 6;                  // collision passes per substep; fewer lets piled fruit overlap
   const DANGER_LIMIT = 2.5;
+  const LINE_ALPHA = 0.45;         // how visible the danger line is while the pile is well below it
   const TAU = Math.PI * 2;
   const SPRITE_PAD = FruitArt.PAD;
 
@@ -355,27 +356,30 @@
   // ---------- layout ----------
 
   function resize() {
-    // Room for the shelf at the sides and below; the canvas has a little empty space at the top.
-    viewScale = Math.min((stage.clientWidth - 28) / W, (stage.clientHeight - 16) / H);
+    // The board's margins leave room for the shelf.
+    const board = getComputedStyle($('board')), margin = (side) => parseFloat(board['margin' + side]);
+    viewScale = Math.min((stage.clientWidth - margin('Left') - margin('Right')) / W, (stage.clientHeight - margin('Top') - margin('Bottom')) / H);
     dpr = Math.min(window.devicePixelRatio || 1, 3);
     ppu = viewScale * dpr;
     canvas.style.width = W * viewScale + 'px';
     canvas.style.height = H * viewScale + 'px';
     canvas.width = Math.round(W * ppu);
     canvas.height = Math.round(H * ppu);
-    nextCanvas.width = Math.round(NEXT_W * dpr);
-    nextCanvas.height = Math.round(NEXT_H * dpr);
-    $('holdCanvas').width = $('holdCanvas').height = Math.round(30 * dpr);
-    strip.width = Math.round(strip.clientWidth * dpr);
-    strip.height = Math.round(strip.clientHeight * dpr);
     buildJar();
     buildSprites();
   }
 
-  function drawNext() {
-    const g = nextCanvas.getContext('2d');
+  // Sets a canvas to a size in CSS pixels, sharp on this screen, and clears it.
+  function sizeCanvas(cv, w, h = w) {
+    cv.width = Math.round(w * dpr);
+    cv.height = Math.round(h * dpr);
+    const g = cv.getContext('2d');
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
-    g.clearRect(0, 0, NEXT_W, NEXT_H);
+    return g;
+  }
+
+  function drawNext() {
+    const g = sizeCanvas(nextCanvas, NEXT_W, NEXT_H);
     blit(g, nextTier, 24, 24, isSpecial(nextTier) ? 16 : 17 + nextTier * 0.4, 0);
     const after = peekTier();
     g.globalAlpha = 0.75;
@@ -386,18 +390,16 @@
   function drawStrip() {
     drawStripOn(strip);
     if (!$('startModal').classList.contains('hidden')) drawStripOn($('startStrip'));
-    const found = maxSeen + 1, text = `${found} / ${TIERS.length} discovered`;
-    $('evoCount').textContent = text;
-    $('evoBar').style.transform = `scaleX(${found / TIERS.length})`;
-    $('evo').setAttribute('aria-label', `Fruit collection, ${text}`);
+    $('evoCount').textContent = foundText();
+    $('evoBar').style.transform = `scaleX(${(maxSeen + 1) / TIERS.length})`;
+    $('evo').setAttribute('aria-label', `Fruit collection, ${foundText()}`);
   }
+
+  const foundText = () => `${maxSeen + 1} / ${TIERS.length} discovered`;
 
   // Every fruit at the same size, joined in order, with a ring round the latest discovery.
   function drawStripOn(cv) {
-    const g = cv.getContext('2d');
-    const w = cv.width / dpr, h = cv.height / dpr;
-    g.setTransform(dpr, 0, 0, dpr, 0, 0);
-    g.clearRect(0, 0, w, h);
+    const w = cv.clientWidth, h = cv.clientHeight, g = sizeCanvas(cv, w, h);
     const step = w / TIERS.length, y = h * 0.55, r = Math.min(step * 0.39, h * 0.36);
     TIERS.forEach((_, i) => {
       const x = step * (i + 0.5);
@@ -431,13 +433,6 @@
 
   let shownFruit = 0;
 
-  function sizeCanvas(cv, cssSize) {
-    cv.width = cv.height = Math.round(cssSize * dpr);
-    const g = cv.getContext('2d');
-    g.setTransform(dpr, 0, 0, dpr, 0, 0);
-    return g;
-  }
-
   function showFruit(i) {
     shownFruit = clamp(i, 0, LAST);
     const t = TIERS[shownFruit], known = shownFruit <= maxSeen;
@@ -468,7 +463,7 @@
 
   function openCollection(i) {
     openPanel('collectionModal');
-    $('collectionCount').textContent = `${maxSeen + 1} / ${TIERS.length} discovered`;
+    $('collectionCount').textContent = foundText();
     $('fruitGrid').replaceChildren(...TIERS.map((t, n) => {
       const btn = document.createElement('button'), known = n <= maxSeen;
       btn.setAttribute('aria-label', known ? t.name : 'Not discovered yet');
@@ -776,12 +771,11 @@
     $('holdBtn').classList.toggle('empty', holdUsed);
     $('holdBtn').classList.toggle('full', hold !== null);
     const from = Math.max(0, nextShakeAt - SHAKE_EVERY);
-    $('shakeBtn').classList.toggle('empty', !shakes);
-    $('shakeText').textContent = shakes ? (shakes > 1 ? `Ready × ${shakes}` : 'Ready') : `${score - from} / ${nextShakeAt - from}`;
-    $('shakeBar').style.transform = `scaleX(${shakes ? 1 : clamp((score - from) / (nextShakeAt - from), 0, 1)})`;
-    const g = $('holdCanvas').getContext('2d');
-    g.setTransform(dpr, 0, 0, dpr, 0, 0);
-    g.clearRect(0, 0, 30, 30);
+    const got = score - from, need = nextShakeAt - from;
+    $('shakeBtn').classList.toggle('ready', shakes > 0);
+    $('shakeText').textContent = !shakes ? `${got} / ${need}` : shakes > 1 ? `Ready × ${shakes}` : 'Ready';
+    $('shakeBar').style.transform = `scaleX(${shakes ? 1 : clamp(got / need, 0, 1)})`;
+    const g = sizeCanvas($('holdCanvas'), 30);
     if (hold !== null && sprites.length) blit(g, hold, 15, 17, isSpecial(hold) ? 9 : 8 + hold, 0);
   }
 
@@ -1073,21 +1067,19 @@
     ctx.drawImage(jarBack, 0, 0, W, H);
 
     const warn = clamp(dangerTime / DANGER_LIMIT, 0, 1);
-    if (lineAlpha > 0.01) {
-      ctx.save();
-      ctx.setLineDash([8, 8]);
-      ctx.lineWidth = 2;
-      if (warn > 0) {
-        const pulse = 0.4 + 0.6 * blink(10) * warn;
-        ctx.strokeStyle = `rgba(255, 70, 70, ${pulse})`;
-        ctx.shadowColor = 'rgba(255, 60, 60, 0.9)';
-        ctx.shadowBlur = 12 * warn;
-      } else {
-        ctx.strokeStyle = `rgba(255, 190, 190, ${0.5 * lineAlpha})`;
-      }
-      ctx.beginPath(); ctx.moveTo(LEFT, DANGER_Y); ctx.lineTo(RIGHT, DANGER_Y); ctx.stroke();
-      ctx.restore();
+    ctx.save();
+    ctx.setLineDash([8, 8]);
+    ctx.lineWidth = 2;
+    if (warn > 0) {
+      const pulse = 0.4 + 0.6 * blink(10) * warn;
+      ctx.strokeStyle = `rgba(255, 70, 70, ${pulse})`;
+      ctx.shadowColor = 'rgba(255, 60, 60, 0.9)';
+      ctx.shadowBlur = 12 * warn;
+    } else {
+      ctx.strokeStyle = `rgba(255, 190, 190, ${0.5 * lineAlpha})`;
     }
+    ctx.beginPath(); ctx.moveTo(LEFT, DANGER_Y); ctx.lineTo(RIGHT, DANGER_Y); ctx.stroke();
+    ctx.restore();
 
     const ready = !over && now >= canDropAt;
 
@@ -1315,19 +1307,15 @@
 
 
   // The jar is drawn once per size and theme: one picture behind the fruit, one in front.
-  let jarBack = null, jarFront = null;
+  const jarBack = document.createElement('canvas'), jarFront = document.createElement('canvas');
 
   function buildJar() {
-    const layer = (paint) => {
-      const c = document.createElement('canvas');
+    for (const [c, paint] of [[jarBack, paintJarBack], [jarFront, paintJarFront]]) {
       c.width = canvas.width; c.height = canvas.height;
       const g = c.getContext('2d');
       g.setTransform(ppu, 0, 0, ppu, 0, 0);
       paint(g);
-      return c;
-    };
-    jarBack = layer(paintJarBack);
-    jarFront = layer(paintJarFront);
+    }
   }
 
   const fade = (g, x0, y0, x1, y1, stops) => {
@@ -1370,8 +1358,7 @@
     };
     // Long reflection down the left, with a short break, and a thin one on the right.
     const left = fade(g, 0, y + 60, 0, y + 430, [[0, 'rgba(255, 255, 255, 0.3)'], [1, 'rgba(255, 255, 255, 0.05)']]);
-    shine(left, 7, () => { g.moveTo(x + 17, y + 76); g.lineTo(x + 17, y + 330); });
-    shine(left, 7, () => { g.moveTo(x + 17, y + 350); g.lineTo(x + 17, y + 382); });
+    shine(left, 7, () => { g.moveTo(x + 17, y + 76); g.lineTo(x + 17, y + 330); g.moveTo(x + 17, y + 350); g.lineTo(x + 17, y + 382); });
     shine('rgba(255, 255, 255, 0.13)', 3, () => { g.moveTo(x + w - 13, y + 90); g.lineTo(x + w - 13, y + 250); });
     // Light bending round the shoulders and the base.
     shine('rgba(255, 255, 255, 0.34)', 3, () => { g.arc(x + 32, y + 40, 20, Math.PI * 1.05, Math.PI * 1.42); });
@@ -1406,7 +1393,7 @@
     g.closePath();
   }
 
-  let lastT = performance.now(), acc = 0, lineAlpha = 0.45;
+  let lastT = performance.now(), acc = 0, lineAlpha = LINE_ALPHA;
   function frame(t) {
     const dt = Math.min((t - lastT) / 1000, 0.1);
     lastT = t;
@@ -1421,7 +1408,7 @@
         checkDanger(dt);
       }
       const near = dangerTime > 0 || balls.some((b) => now - b.born > 1.2 && b.y - b.r < DANGER_Y + 90);
-      lineAlpha = clamp(lineAlpha + (near ? dt * 3 : -dt * 1.5), 0.45, 1);
+      lineAlpha = clamp(lineAlpha + (near ? dt * 3 : -dt * 1.5), LINE_ALPHA, 1);
       for (const p of particles) { p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 600 * dt; p.life -= dt; }
       for (const p of popups) { p.y -= 40 * dt; p.life -= dt; }
       for (const g of rings) { if (g.max === undefined) g.max = g.life; g.life -= dt; }
@@ -1512,12 +1499,18 @@
   document.addEventListener('keyup', (e) => aimKeys.delete(e.code));
   window.addEventListener('blur', () => aimKeys.clear());
 
-  function showStart() {
+  const dropFocus = () => { if (document.activeElement) document.activeElement.blur(); };
+
+  function pauseGame() {
     paused = true;
     aiming = false;
     aimKeys.clear();
-    if (document.activeElement) document.activeElement.blur();
+    dropFocus();
     save();
+  }
+
+  function showStart() {
+    pauseGame();
     const hasGame = !over && (balls.length > 0 || score > 0);
     $('continueBtn').classList.toggle('hidden', !hasGame);
     $('playBtn').textContent = hasGame ? 'New game' : 'Play';
@@ -1527,17 +1520,14 @@
     updateThemes();
     $('overModal').classList.add('hidden');
     $('startModal').classList.remove('hidden');
-    const c = $('startStrip');
-    c.width = Math.round(c.clientWidth * dpr);
-    c.height = Math.round(44 * dpr);
-    drawStripOn(c);
+    drawStripOn($('startStrip'));
   }
 
   function startPlaying(fresh) {
     // On a slow connection the photos may still be loading; drawn faces stand in until they arrive.
     if (!faces.length) { resolveFaces(); buildSprites(); }
     if (fresh) newGame();
-    if (document.activeElement) document.activeElement.blur();
+    dropFocus();
     $('startModal').classList.add('hidden');
     paused = false;
     lastT = performance.now();
@@ -1550,25 +1540,21 @@
     else MergeMusic.stop();
   }
 
-  function setOption(id, value, off) {
+  function setOption(id, value) {
     $(id).querySelector('b').textContent = value;
-    $(id).classList.toggle('off', !!off);
+    $(id).classList.toggle('off', value === 'Off');
   }
 
-  function updateMusicBtn() { setOption('musicBtn', musicOn ? 'On' : 'Off', !musicOn); }
+  function updateMusicBtn() { setOption('musicBtn', musicOn ? 'On' : 'Off'); }
 
   // Settings and the collection open over the game or the menu, and close back to where they came from.
   let panel = null, panelFromMenu = false;
   function openPanel(id) {
     panel = id;
     panelFromMenu = paused;
-    paused = true;
-    aiming = false;
-    aimKeys.clear();
-    save();
+    pauseGame();
     $('startModal').classList.add('hidden');
     $(id).classList.remove('hidden');
-    if (document.activeElement) document.activeElement.blur();
   }
 
   function closePanel() {
@@ -1580,7 +1566,7 @@
 
   // As with the power buttons: a mouse or touch click gives up focus, so Enter closes the panel.
   for (const id of ['settingsModal', 'collectionModal']) {
-    $(id).addEventListener('click', (e) => { if (e.detail && document.activeElement) document.activeElement.blur(); });
+    $(id).addEventListener('click', (e) => { if (e.detail) dropFocus(); });
   }
 
   const openSettings = () => openPanel('settingsModal');
@@ -1666,7 +1652,7 @@
     } catch (_) { /* share sheet dismissed */ }
   });
 
-  function updateSoundBtn() { setOption('soundBtn', soundOn ? 'On' : 'Off', !soundOn); }
+  function updateSoundBtn() { setOption('soundBtn', soundOn ? 'On' : 'Off'); }
   $('soundBtn').addEventListener('click', () => {
     soundOn = !soundOn;
     localStorage.setItem('mm.sound', soundOn ? '1' : '0');
@@ -1686,15 +1672,15 @@
   window.addEventListener('pagehide', save);
   setInterval(save, 3000);
   window.addEventListener('resize', resize);
+  // iOS applies the notch and home bar padding after load without a window resize.
+  new ResizeObserver(resize).observe(stage);
 
   const isUnlocked = (th) => maxSeen >= th.tier && goldens >= (th.goldens || 0);
 
   function setTheme(next) {
     theme = next;
     localStorage.setItem('mm.theme', theme.id);
-    document.body.dataset.theme = theme.id;
     $('scene').style.backgroundImage = theme.glass ? `url("themes/${theme.id}.webp")` : '';
-    buildJar();
   }
 
   function updateThemes(note) {
@@ -1708,7 +1694,7 @@
       btn.setAttribute('aria-label', open ? th.name : how);
       if (th.glass) btn.style.backgroundImage = `url("themes/${th.id}-thumb.webp")`;
       btn.addEventListener('click', () => {
-        if (open) setTheme(th);
+        if (open) { setTheme(th); buildJar(); }
         updateThemes(open ? '' : how);
       });
       return btn;
@@ -1736,7 +1722,7 @@
   });
 
   function updateHapticBtn() {
-    setOption('hapticBtn', haptics ? 'On' : 'Off', !haptics);
+    setOption('hapticBtn', haptics ? 'On' : 'Off');
   }
   $('hapticBtn').classList.toggle('hidden', !navigator.vibrate);
   $('hapticBtn').addEventListener('click', () => {
