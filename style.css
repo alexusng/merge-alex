@@ -146,6 +146,20 @@ header {
 .tool.on { background: rgba(255, 138, 61, 0.35); box-shadow: inset 0 0 0 2px #ffb27a; }
 .tool:active { transform: scale(0.94); }
 
+/* The countdown lies over the gap between the header and the jar, and takes no room of its own. --left runs from 1 to 0. */
+#countdown { position: relative; z-index: 2; flex: none; height: 0; pointer-events: none; }
+#countdown > div {
+  --heat: hsl(calc(var(--left) * 38) 92% 72%);
+  position: absolute; inset: -5px 0 auto; height: var(--height); box-sizing: border-box; padding: 0 10px;
+  display: flex; flex-direction: column; justify-content: center; gap: calc(var(--height) * 0.12);
+  border-radius: calc(var(--height) * 0.3); background: #30223c; color: var(--heat);
+}
+#countdown p { display: flex; align-items: center; gap: 6px; margin: 0; font-size: calc(var(--height) * 0.3 + 4px); line-height: 1; font-weight: 700; letter-spacing: 0.02em; }
+#countdown .icon { width: 1.15em; height: 1.15em; }
+#countdown b { margin-left: auto; font-size: 1.1em; font-variant-numeric: tabular-nums; }
+#countdown span { height: max(3px, calc(var(--height) * 0.13)); border-radius: 4px; overflow: hidden; background: rgba(255, 255, 255, 0.14); }
+#countdown i { display: block; height: 100%; border-radius: inherit; background: currentColor; transform: scaleX(var(--left)); transform-origin: left; }
+
 /* While the jar is overflowing, the tools that can save the game stand out. */
 #tools.alarm .tool { opacity: 0.45; }
 #tools.alarm :is(#shakeBtn.ready, #undoBtn:not(.empty)) {

@@ -17,7 +17,7 @@ A fruit merge game with your face on every fruit. Drop fruit, match two of the s
 - **Golden You:** the final fruit, with a glow, a living crown and its own celebration. The menu counts every one you have ever made.
 - **Golden Supernova:** merge two Golden Yous for 1,000 bonus points and a shockwave that clears the small fruit in the jar. It also earns the last badge in the collection.
 - **Music:** written by the game as you play. It starts as a soft tune, gains layers as your fruit grow, tightens when the jar is nearly full, and has its own theme for the Golden You. Merges play notes from the chord you're hearing.
-- **Danger:** when the pile stays over the line, a 2.5 second countdown starts and any Shake or Undo you have lights up. Get back under in time for a CLOSE CALL!
+- **Danger:** when the pile stays over the line, a 4 second countdown starts above the jar and any Shake or Undo you have lights up. Get back under in time for a CLOSE CALL!
 - **Undo:** take back your last drop, once per game. If you haven't used it, it also works from the game over screen, and it survives closing the app. Undo rewinds scores, counts and records, but anything you unlocked stays unlocked.
 - **Results:** the game over screen sums up your game, shows any achievement you unlocked and lets you look at the final pile. **Challenge** sends a link for a friend to beat your score with the same fruit in the same order.
 - **Achievements:** six to earn. See them from the fruit collection.
@@ -40,6 +40,31 @@ It opens full-screen and works offline.
 There is no build step.
 
     python3 -m http.server 8000      # open http://localhost:8000
+
+## Find your way in the code
+
+`index.html` loads the files in `game/` in order. They work as one program and share their names, so a name can only be used once.
+
+| To change | Look in |
+|---|---|
+| Fruit sizes, physics, points, themes, achievements | `rules.js` |
+| What the game remembers while you play | `state.js` |
+| How fruit move, meet and merge | `physics.js`, `merging.js`, `powers.js` |
+| A game from first drop to results | `play.js`, `results.js`, `collection.js` |
+| What it looks like | `faces.js`, `jar.js`, `render.js`, `effects.js`, `hud.js` |
+| Saving, undo, chain replays | `saving.js`, `replays.js` |
+| Buttons, keys, menus, settings | `input.js`, `menus.js`, `settings.js` |
+| Sound effects (the soundtrack is `music.js`) | `sound.js` |
+| Start-up and the clock | `boot.js`, `loop.js` |
+
+`art.js` paints the fruit. A new file goes in `index.html` before `boot.js`, and in the list in `sw.js` so it works offline.
+
+## Test
+
+Needs Node 20 or newer and Chrome; nothing to install. Takes about a minute.
+
+    node --test                      # rules, saves, screens, sound, playing offline
+    node tests/compare.js            # after a clean-up: does everything still look and sound like the last commit?
 
 ## Change the faces
 

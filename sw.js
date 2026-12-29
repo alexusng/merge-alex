@@ -1,6 +1,8 @@
 const CACHE = 'merge-me-v32';
 const SHELL = [
-  './', './index.html', './style.css', './game.js', './music.js', './art.js',
+  './', './index.html', './style.css', './music.js', './art.js',
+  ...['rules', 'state', 'faces', 'hud', 'collection', 'physics', 'merging', 'effects', 'powers', 'saving', 'sound',
+    'play', 'results', 'jar', 'render', 'replays', 'loop', 'input', 'menus', 'settings', 'boot'].map((name) => `./game/${name}.js`),
 ];
 // Nice to have offline; a missing one must not stop the game itself from installing.
 const EXTRAS = [
