@@ -2,7 +2,7 @@
 
 A fruit merge game with your face on every fruit. Drop fruit, match two of the same to merge them into the next size, and reach the crowned Golden You. Don't let the pile cross the line.
 
-**Play:** https://merge-alex.netlify.app
+**Play:** https://alexusng.github.io/merge-alex/
 
 ## How it plays
 
@@ -43,6 +43,6 @@ To put a face on the home-screen icon (needs Pillow, `pip install pillow`):
 
 ## Deploy
 
-The site is hosted on Netlify as the `merge-alex` project. With this repo linked there, every push to `main` deploys it. Use no build command and set the publish directory to `.`.
+The site is hosted on GitHub Pages: every push to `main` updates it. Setup, once: repo → **Settings → Pages** → Source **Deploy from a branch**, branch `main`, folder `/ (root)`.
 
 When you change game files, bump `CACHE` in `sw.js` (e.g. `merge-me-v21`) so phones drop the old cached copy.
