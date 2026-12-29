@@ -33,6 +33,7 @@
   const MERGE_GAP = 2;            // matching fruit this close (px) merge without quite touching
   const DROP_COOLDOWN = 0.35;     // seconds between drops
 
+  const FALLING_SPEED = 1;        // px per substep; the landing preview ignores fruit still dropping faster than this
   const THUD_MIN_SPEED = 1.2;     // px per substep; softer landings are silent
   const THUD_GAP = 0.06;          // seconds between landing sounds, so a pile doesn't rattle
 
@@ -75,7 +76,7 @@
   const isSpecial = (tier) => tier > LAST;
   const dropY = (tier) => JAR.y + 8 + KINDS[tier].r;
   const POINTS = TIERS.map((_, i) => ((i + 1) * (i + 2)) / 2);
-  const SPAWN_WEIGHTS = [5, 4, 3, 2, 1];
+  const BAG_COUNTS = [5, 4, 3, 2, 1];  // how many of each starting fruit are in a full bag
 
   const $ = (id) => document.getElementById(id);
   const canvas = $('game');
@@ -100,18 +101,21 @@
   let musicOn = localStorage.getItem('mm.music') !== '0';
   let shareFile = null;
   let sinceSpecial = 0, flash = 0;
+  let bag = [];
   let audio = null, lastThudAt = -1;
 
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
+  // Fruit come from a shuffled bag that refills when empty, so no fruit stays away for long.
   function randTier() {
-    const total = SPAWN_WEIGHTS.reduce((a, b) => a + b, 0);
-    let n = Math.random() * total;
-    for (let i = 0; i < SPAWN_WEIGHTS.length; i++) {
-      n -= SPAWN_WEIGHTS[i];
-      if (n < 0) return i;
+    if (!bag.length) {
+      bag = BAG_COUNTS.flatMap((n, tier) => Array(n).fill(tier));
+      for (let i = bag.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [bag[i], bag[j]] = [bag[j], bag[i]];
+      }
     }
-    return 0;
+    return bag.pop();
   }
 
   function makeBall(tier, x, y) {
@@ -833,6 +837,7 @@
     combo = 0; shake = 0; reveal = null;
     shakes = 0; nextShakeAt = SHAKE_EVERY; dangerGraceUntil = 0; gameMax = 0; sinceSpecial = 0;
     updateShakeBtn();
+    bag = [];
     held = randTier(); nextTier = randTier();
     canDropAt = now + 0.2;
     $('overModal').classList.add('hidden');
@@ -844,7 +849,7 @@
   function save() {
     if (over) return;
     const state = {
-      score, held, nextTier, shakes, nextShakeAt, gameMax,
+      score, held, nextTier, shakes, nextShakeAt, gameMax, bag,
       balls: balls.map((b) => [Math.round(b.x * 10) / 10, Math.round(b.y * 10) / 10, b.tier]),
     };
     localStorage.setItem('mm.state', JSON.stringify(state));
@@ -861,6 +866,7 @@
       shakes = clamp(s.shakes | 0, 0, MAX_SHAKES);
       nextShakeAt = Math.max(SHAKE_EVERY, s.nextShakeAt | 0);
       gameMax = clamp(s.gameMax | 0, 0, LAST);
+      bag = Array.isArray(s.bag) ? s.bag.filter((t) => Number.isInteger(t) && t >= 0 && t < BAG_COUNTS.length) : [];
       balls = s.balls.map(([x, y, t]) => {
         const b = makeBall(clamp(t | 0, 0, BOMB), x, y);
         b.born = -10;
@@ -906,12 +912,18 @@
       const d = (s.size * b.r) / (KINDS[b.tier].r * ppu);
       ctx.drawImage(s.shadow, b.x - d / 2 + b.r * 0.06, b.y - d / 2 + b.r * 0.16, d, d);
     }
-    if (ready) drawGhost();
+    const landing = ready ? findLanding() : null;
+    if (landing) drawGhost(landing);
     for (const b of balls) drawBall(b, warn);
+    if (landing && landing.match) drawMatchGlow(landing.match);
     drawJarFront();
-    if (ready) {
+    if (!over) {
+      // The waiting fruit grows in, faded, until it can be dropped.
       const r = KINDS[held].r;
-      blit(ctx, held, clamp(aimX, LEFT + r, RIGHT - r), dropY(held), r, 0);
+      const k = ready ? 1 : clamp(1 - (canDropAt - now) / DROP_COOLDOWN, 0, 1);
+      ctx.globalAlpha = ready ? 1 : 0.15 + 0.35 * k;
+      blit(ctx, held, clamp(aimX, LEFT + r, RIGHT - r), dropY(held), r * (0.5 + 0.5 * k), 0);
+      ctx.globalAlpha = 1;
     }
 
     for (const g of rings) {
@@ -983,19 +995,41 @@
     ctx.restore();
   }
 
-  // Faint copy of the waiting fruit where it would first touch something if dropped straight down.
-  function drawGhost() {
+  const canMerge = (tier, b) => (tier === RAINBOW ? !isSpecial(b.tier) : tier === b.tier && !isSpecial(tier));
+
+  // Where the waiting fruit would first touch something if dropped straight down, and the fruit it would merge with there.
+  function findLanding() {
     const r = KINDS[held].r;
     const x = clamp(aimX, LEFT + r, RIGHT - r);
-    let y = FLOOR - r;
+    let y = FLOOR - r, match = null;
     for (const b of balls) {
-      const dx = Math.abs(b.x - x), rs = r + b.r;
-      if (dx < rs) y = Math.min(y, b.y - Math.sqrt(rs * rs - dx * dx));
+      if (b.y - b.py > FALLING_SPEED) continue;
+      const fits = canMerge(held, b);
+      const dx = Math.abs(b.x - x), rs = r + b.r + (fits && held !== RAINBOW ? MERGE_GAP : 0);
+      if (dx >= rs) continue;
+      const top = b.y - Math.sqrt(rs * rs - dx * dx);
+      if (top < y) { y = top; match = fits ? b : null; }
     }
+    return { x, y, match };
+  }
+
+  function drawGhost({ x, y }) {
+    const r = KINDS[held].r;
     if (y <= dropY(held) + r) return;
     ctx.globalAlpha = 0.22;
     blit(ctx, held, x, y, r, 0);
     ctx.globalAlpha = 1;
+  }
+
+  function drawMatchGlow(b) {
+    ctx.save();
+    ctx.globalAlpha = 0.75 + 0.25 * Math.sin(now * 6);
+    ctx.strokeStyle = '#fff3a6';
+    ctx.lineWidth = 4;
+    ctx.shadowColor = '#ffd23f';
+    ctx.shadowBlur = 16 * ppu;
+    ctx.beginPath(); ctx.arc(b.x, b.y, b.r + 2, 0, TAU); ctx.stroke();
+    ctx.restore();
   }
 
   function drawReveal() {
@@ -1302,7 +1336,7 @@
     play: () => startPlaying(false),
     shareImage: () => buildShareFile(),
     get shakes() { return shakes; }, useShake,
-    get held() { return held; }, get next() { return nextTier; },
+    get held() { return held; }, get landing() { return findLanding(); }, get next() { return nextTier; },
     fastForward(seconds) {
       for (let i = 0; i < seconds / SUB && !over; i++) { now += SUB; step(SUB); checkDanger(SUB); }
       reveal = null;
