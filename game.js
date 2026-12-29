@@ -58,7 +58,7 @@
     { name: 'Golden You', r: 112, color: '#f5c518', light: '#fff3a6', dark: '#9c7400', decor: 'crown' },
   ];
   // Fruit size relative to the box is the main difficulty lever: bigger fruit leave less room to sort things out.
-  const FRUIT_SCALE = 1.35;
+  const FRUIT_SCALE = 1.10;
   for (const t of TIERS) t.r = Math.round(t.r * FRUIT_SCALE);
   const LAST = TIERS.length - 1;
   const RAINBOW = TIERS.length, BOMB = TIERS.length + 1;
@@ -1214,7 +1214,7 @@
     g.fillText(TIERS[gameMax].name, fx, 1020);
     g.fillStyle = 'rgba(255, 246, 234, 0.6)';
     g.font = '600 36px ui-rounded, system-ui, sans-serif';
-    g.fillText('Can you beat me? ' + location.host, SW / 2, SH - 50);
+    g.fillText('Can you beat me? ' + location.host + location.pathname.replace(/\/(index\.html)?$/, ''), SW / 2, SH - 50);
 
     const blob = await new Promise((res) => c.toBlob(res, 'image/png'));
     return new File([blob], 'merge-me-score.png', { type: 'image/png' });
