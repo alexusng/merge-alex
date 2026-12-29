@@ -7,7 +7,7 @@
   const JAR = { x: LEFT - 4, y: 30, w: RIGHT - LEFT + 8, h: FLOOR - 26 };
   const GRAVITY = 1400;
   const SUB = 1 / 240;
-  const ITER = 3;
+  const ITER = 6;                  // collision passes per substep; fewer lets piled fruit overlap
   const DANGER_LIMIT = 2.5;
   const TAU = Math.PI * 2;
   const SPRITE_PAD = 1.3;
@@ -28,7 +28,13 @@
   const SLUMP_ACCEL = 0.7 * GRAVITY;
   const SLUMP_TIME = 1.2;         // gives up after this if something blocks the way
   const REST_SPEED = 0.05;        // slower than this (px per substep) gets damped so settled fruit don't tremble
-  const GLANCE = 0.18;            // fruit aren't perfect balls: bounces kick a little sideways
+  const GLANCE = 0.12;            // fruit aren't perfect balls: bounces kick a little sideways
+
+  const MERGE_GAP = 2;            // matching fruit this close (px) merge without quite touching
+  const DROP_COOLDOWN = 0.35;     // seconds between drops
+
+  const THUD_MIN_SPEED = 1.2;     // px per substep; softer landings are silent
+  const THUD_GAP = 0.06;          // seconds between landing sounds, so a pile doesn't rattle
 
   const SQUASH_STIFFNESS = 300;   // how fast a squashed face springs back
   const SQUASH_DAMPING = 14;      // lower = more jiggle
@@ -94,7 +100,7 @@
   let musicOn = localStorage.getItem('mm.music') !== '0';
   let shareFile = null;
   let sinceSpecial = 0, flash = 0;
-  let audio = null;
+  let audio = null, lastThudAt = -1;
 
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
@@ -453,7 +459,8 @@
           const dx = b.x - a.x, dy = b.y - a.y;
           const rs = a.r + b.r;
           const d2 = dx * dx + dy * dy;
-          if (d2 >= rs * rs) continue;
+          const reach = a.tier === b.tier && !isSpecial(a.tier) ? rs + MERGE_GAP : rs;
+          if (d2 >= reach * reach) continue;
           if (isSpecial(a.tier) || isSpecial(b.tier)) {
             if (special(a, b)) { if (a.dead) break; continue; }
           } else if (a.tier === b.tier) {
@@ -522,6 +529,7 @@
   // Positive dir squashes (wider), negative stretches (taller).
   function impact(b, speed, dir) {
     if (speed > BOUNCE_MIN_SPEED) b.sqv += dir * Math.min(5, (speed - 0.4) * 1.0);
+    thud(b, speed);
   }
 
   function bumpCombo() {
@@ -727,6 +735,13 @@
     o.stop(t0 + dur + 0.05);
   }
 
+  // Bigger fruit land lower, harder landings land louder.
+  function thud(b, speed) {
+    if (!soundOn || !audio || speed < THUD_MIN_SPEED || now - lastThudAt < THUD_GAP) return;
+    lastThudAt = now;
+    tone(clamp(4200 / b.r, 55, 260), 0, 0.1, 'sine', clamp(speed * 0.04, 0.05, 0.2));
+  }
+
   function boom() {
     if (!soundOn || !audio) return;
     const len = audio.sampleRate * 0.5;
@@ -772,7 +787,7 @@
     balls.push(makeBall(held, clamp(aimX, LEFT + r, RIGHT - r), dropY(held)));
     held = nextTier;
     nextTier = pickNext();
-    canDropAt = now + 0.5;
+    canDropAt = now + DROP_COOLDOWN;
     drawNext();
   }
 
