@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <title>Merge Me</title>
+  <meta name="theme-color" content="#2b1d3a">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Merge Me">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon-192.png">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div id="sky" aria-hidden="true"><i class="sky1"></i><i class="sky2"></i><i class="sky3"></i><i class="sky4"></i></div>
+  <div id="app">
+    <header>
+      <button id="menuBtn" class="iconBtn" aria-label="Menu">☰</button>
+      <div class="chip"><span>Best</span><b id="best">0</b></div>
+      <div class="score"><b id="score">0</b></div>
+      <div class="chip"><span>Next</span><canvas id="nextCanvas"></canvas></div>
+      <button id="soundBtn" class="iconBtn" aria-label="Toggle sound">🔊</button>
+    </header>
+    <main id="stage">
+      <div id="board">
+        <canvas id="game"></canvas>
+        <button id="shakeBtn" class="hidden" aria-label="Shake the jar">🫨<span id="shakeCount">1</span></button>
+      </div>
+    </main>
+    <footer><canvas id="strip"></canvas></footer>
+  </div>
+
+  <div id="startModal" class="modal">
+    <div class="card start">
+      <h1 class="title">Merge Me</h1>
+      <p class="hint">Drop fruit into the jar. Two of the same merge into a bigger one, with a new face. Don't let the pile cross the line.</p>
+      <canvas id="startStrip" class="startStrip"></canvas>
+      <p class="bestLine">Best <b id="startBest">0</b></p>
+      <button id="continueBtn" class="primary hidden">Continue</button>
+      <button id="playBtn" class="primary">Play</button>
+      <div class="row small">
+        <button id="musicBtn">🎵 Music: on</button>
+        <button id="uprightBtn">🙃 Faces: rolling</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="overModal" class="modal hidden">
+    <div class="card">
+      <h2>Game over</h2>
+      <p class="big" id="finalScore">0</p>
+      <p id="finalBest"></p>
+      <div class="row">
+        <button id="shareBtn">📤 Share</button>
+        <button id="againBtn" class="primary">Play again</button>
+      </div>
+      <div class="row small"><button id="overMenuBtn">Menu</button></div>
+    </div>
+  </div>
+
+  <script src="music.js"></script>
+  <script src="game.js"></script>
+  <script>
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+    }
+  </script>
+</body>
+</html>
